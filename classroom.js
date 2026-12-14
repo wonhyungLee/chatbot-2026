@@ -26,8 +26,8 @@ export function reviewRows(rows){
 }
 
 export function quizChoices(rows,active){
-  const choices=[['all','전체','#16805a'],['supplement','보충 추천','#d88a24'],['hint-success','힌트 후 성공','#4b83da'],
-    ['first-correct','첫 시도 정답','#169673'],['not-attempted','미응시','#8491a4']];
+  const choices=[['all','전체','#16805a'],['supplement','보충 추천','#d88a24'],['hint-success','힌트 후 정답','#4b83da'],
+    ['first-correct','바로 정답','#169673'],['not-attempted','미응시','#8491a4']];
   if(active==='reviewed'||rows.some(r=>matchesQuiz(r,'reviewed')))choices.push(['reviewed','확인 완료','#8172c2']);
   return choices.map(([key,label,tint])=>({key,label,tint,count:rows.filter(r=>matchesQuiz(r,key)).length}));
 }

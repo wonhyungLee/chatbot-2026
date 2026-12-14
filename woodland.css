@@ -197,3 +197,26 @@
   #chatScreen.is-first-turn .suggestion-icon{transition:transform .2s cubic-bezier(.21,.7,.29,1)}
   #chatScreen.is-first-turn .suggestion-card:is(:focus-visible,:hover) .suggestion-icon{transform:translateY(-3px)}
 }
+/* A single visual question on entry. Short controls keep their full accessible names. */
+#chatScreen.is-first-turn #chatMessages:empty{padding:0;min-height:0;height:0}
+#chatScreen.is-first-turn #chatMessages:empty ~ #suggestedQuestions:not(.hidden){align-content:safe center}
+#chatScreen .field-buttons button{display:inline-flex;align-items:center;justify-content:center}
+#chatScreen .field-buttons svg{margin-right:5px}
+#chatScreen #chatMessages .quiz-reference{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-top:6px;font-size:14px;color:#246148}
+#chatScreen .quiz-reference summary{cursor:pointer;font-weight:650;line-height:2.5}
+#chatScreen .quiz-reference .source-link{margin:0;min-height:36px;font-size:14px}
+#chatScreen .quiz-retry{min-height:40px;margin-right:5px}
+#chatScreen #studentHelpPanel:not(.hidden){grid-template-columns:auto 1fr;align-items:center;padding:4px 0;gap:6px;border:none;background:transparent}
+#chatScreen #studentHelpPanel .student-help-choices:not(.hidden){grid-row:2;grid-column:1/-1;margin:0}
+#chatScreen #studentHelpToggle{display:inline-flex;align-items:center;gap:6px}
+#chatScreen #studentHelpToggle::before{content:'?' / '';border:1.5px solid currentColor;border-radius:100%;width:17px;line-height:17px}
+#activityDialog .web-feedback:empty{display:none}
+#activityDialog .web-feedback{font-size:14px}
+#gardenDialog .outfits small:empty{display:none}
+body.linked-student-mode #chatScreen .chat-header #moreTools{display:none!important}
+@media(min-width:701px){
+  #chatScreen:not(.hidden) .chat-header #moreTools:has(+ #chatTools > button:not(.hidden)){display:block;border-radius:15px;padding:5px 9px;min-height:42px;min-width:42px;color:#18513c;background:white;border:1px solid #cfdfd5}
+  #chatScreen .chat-header #chatTools{display:none}
+  #chatScreen .chat-header #chatTools.is-open{display:grid;gap:5px;position:absolute;right:0;top:100%;padding:8px;border:1px solid #d6e7df;border-radius:17px;background:white;box-shadow:0 14px 25px #08231921}
+  #chatScreen .chat-header #chatTools.is-open .header-action{width:150px;min-height:42px;padding:7px 12px;text-align:left;font-size:15px}
+}

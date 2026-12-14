@@ -120,7 +120,7 @@ export function mountInsight(host,{materials,students,selected,ref,student,usePl
   const heading=el('strong',single?'학습 포트폴리오':'우리 반 맞춤 수업');
   const ask=el('button',null,'insight-control');
   top.append(heading,ask);
-  const note=el('small',single?'차시별 퀴즈 결과와 수업 자료만 Solar에 보내요.':'학급별 퀴즈 집계와 수업 자료만 Solar에 보내요.');
+  const note=el('small',single?'Solar 전송 · 차시별 결과와 수업 자료만':'Solar 전송 · 학급 집계와 수업 자료만');
   const progress=el('p');progress.setAttribute('role','status');
   const content=el('div',null,'insight-output');
   box.append(top,note,progress,content);
@@ -134,8 +134,8 @@ export function mountInsight(host,{materials,students,selected,ref,student,usePl
     }
     ask.disabled=Boolean(state.controller)||!answered;
     ask.textContent=state.controller?'분석 중…':state.result?'다시 추천받기':single?'Solar 초안 만들기':'Solar 수업 추천';
-    progress.textContent=!answered?'아직 퀴즈 기록이 없어요. 응답이 들어오면 추천받을 수 있어요.':
-      state.controller?'기록과 수업 자료를 함께 살펴보고 있어요.':state.error||'';
+    progress.textContent=!answered?'퀴즈 응답 후 추천할 수 있어요.':
+      state.controller?'기록 확인 중…':state.error||'';
     progress.hidden=!progress.textContent;
     content.replaceChildren();
     if(!state.result||state.controller)return;
@@ -145,7 +145,7 @@ export function mountInsight(host,{materials,students,selected,ref,student,usePl
     for(const [name,text] of rows){
       const row=el('div');row.append(el('b',name),el('span',text));content.append(row);
     }
-    content.append(el('small','Solar 제안 · 아래 퀴즈 기록과 비교한 뒤 선생님이 결정해 주세요.'));
+    content.append(el('small','퀴즈 기록과 비교 후 결정하세요.'));
     if(single){
       const keep=el('label',null,'keep-insight');
       const input=el('input');input.type='checkbox';input.checked=Boolean(state.include);
@@ -153,10 +153,10 @@ export function mountInsight(host,{materials,students,selected,ref,student,usePl
         state.include=input.checked;
         save.textContent=input.checked?'평가와 제안 저장':'평가 저장';
       };
-      keep.append(input,document.createTextNode('이 제안도 포트폴리오에 담기'));
+      keep.append(input,document.createTextNode('제안도 함께 저장'));
       content.append(keep);
     }else{
-      const use=el('button',selected+'차시 편집안에 활동·발문 넣기','insight-control');
+      const use=el('button',selected+'차시 초안에 추가','insight-control');
       use.onclick=()=>usePlan(summary);
       content.append(use);
     }

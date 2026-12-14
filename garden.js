@@ -2,9 +2,9 @@ import { sproutArt } from './sprout-art.js';
 
 // Keep only completed actions and one outfit. Never store text, grades or login links.
 const tasks=[
-  {action:'ask',id:'scarf',title:'주황 스카프',label:'궁금한 것 물어보기'},
-  {action:'quiz',id:'flower',title:'꽃 한 송이',label:'퀴즈에 도전하기'},
-  {action:'explore',id:'explorer',title:'탐험 가방',label:'핵심 낱말 찾기'}
+  {action:'ask',id:'scarf',title:'주황 스카프',label:'질문하기'},
+  {action:'quiz',id:'flower',title:'꽃 한 송이',label:'퀴즈 풀기'},
+  {action:'explore',id:'explorer',title:'탐험 가방',label:'낱말 찾기'}
 ];
 const outfits=[{id:'none',title:'새싹'},...tasks];
 
@@ -63,20 +63,20 @@ export function makeGarden(runTask){
     const count=state.done.length;
     dialog.querySelector('.garden-stage').dataset.growth=String(count);
     dialog.querySelector('.garden-preview').innerHTML=sproutArt('wave',state.outfit);
-    dialog.querySelector('.garden-copy').textContent=count===3?'우리 숲에 꽃이 피었어!':`잎새 ${count}장 · 함께 키우는 중`;
+    dialog.querySelector('.garden-copy').textContent=count===3?'우리 숲에 꽃이 피었어!':`잎새 ${count}/3`;
     for(const b of outfits){
       const button=dialog.querySelector('[data-wear="'+b.id+'"]');
       const ready=!b.action||state.done.includes(b.action);
       button.disabled=!ready;
       button.setAttribute('aria-pressed',String(state.outfit===b.id));
       button.title=ready?b.title:b.label+' 후 열려요';
-      button.querySelector('small').textContent=ready?(b.id===state.outfit?'착용 중':'입어 보기'):'준비 중';
+      button.querySelector('small').textContent=ready?(b.id===state.outfit?'착용 중':''):'잠김';
     }
     for(const t of tasks){
       const button=dialog.querySelector('[data-grow="'+t.action+'"]');
       const done=state.done.includes(t.action);
       const repeat=done&&t.action==='explore';
-      button.innerHTML=`${leaf(done)}<span>${t.label}</span><small>${repeat?'다시 하기':done?'완료':t.title+' 받기'}</small><i aria-hidden="true">${done&&!repeat?'✓':'›'}</i>`;
+      button.innerHTML=`${leaf(done)}<span>${t.label}</span><small>${repeat?'다시 하기':done?'완료':t.title}</small><i aria-hidden="true">${done&&!repeat?'✓':'›'}</i>`;
       button.disabled=done&&!repeat;
     }
   }

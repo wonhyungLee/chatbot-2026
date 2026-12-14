@@ -423,3 +423,128 @@ body:not(.demo-student-window):has(#studentView:not(.hidden)){background:linear-
  #classroomSummary button.summary-filter i{width:27px;height:27px}
  #teacherPanel .roster-toolbar{margin:6px 0}
 }
+
+/* Teacher navigation and roster. Keep help and lesson actions visible. */
+#teacherView .teacher-menu svg,.desk-icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#teacherView .teacher-menu[open] summary{background:#e3f4eb;color:#085b44;border-color:#bddccc}
+#teacherView .teacher-menu-pop{width:min(244px,calc(100vw - 36px));z-index:35;border-color:var(--hair);border-radius:14px;padding:7px;word-break:keep-all;white-space:normal}
+#teacherView .teacher-menu-pop p{font-size:13px;line-height:1.5;color:#526d65;padding:3px 9px;margin:0}
+#teacherView .teacher-menu-pop button{font-weight:600;color:#24483e}
+#teacherView .teacher-menu-pop #exportData{border-top:1px solid var(--hair)}
+#teacherView .share-options button{background:#e8f7ef;color:#07664a}
+#teacherView .teacher-menu:has(.share-options){position:relative}
+#teacherPanel #rosterOptions:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px;padding:10px 12px;border-radius:15px;background:#fff;border:1px solid var(--hair)}
+#teacherPanel #rosterOptions .roster-search{flex:1 1 150px;min-width:0;max-width:300px}
+#teacherPanel #rosterOptions #rosterSearch{width:100%;margin:0}
+#teacherPanel #rosterOptions .roster-extra:not([hidden]){display:inline-flex;align-items:center;gap:7px;min-height:38px;font-size:14px;color:#36534d;cursor:pointer}
+#teacherPanel #rosterOptions input[type=checkbox]{accent-color:var(--green);width:18px;height:18px;margin:0}
+#teacherPanel #rosterOptions #liveFilterBar:not(.hidden){width:100%;margin:0;flex-wrap:wrap;background:#f7faf9;border:0;gap:8px}
+#teacherPanel #rosterOptions #liveFilterBar .live-filter-buttons{flex-wrap:wrap;gap:5px}
+#teacherPanel .roster-toolbar #rosterOptionsToggle{gap:5px}
+#teacherPanel .roster-toolbar [hidden],#teacherPanel #rosterOptions[hidden]{display:none!important}
+#teacherPanel .classroom-screen:not(.show-prompts) .roster-table :is(th,td):nth-child(n+3):nth-child(-n+5),
+#teacherPanel .classroom-screen:is(.is-split-demo,:not(.show-prompts)) :is(.roster-next-prompt,.roster-card-stats){display:none}
+#teacherPanel .classroom-screen:not(.show-prompts,.is-split-demo) .roster-table{min-width:0}
+#teacherPanel .classroom-screen:not(.show-prompts,.is-split-demo) .roster-table th{width:auto}
+#teacherPanel .classroom-screen:not(.show-prompts,.is-split-demo) .roster-table th:nth-child(1){width:26%}
+#teacherPanel .classroom-screen:not(.show-prompts,.is-split-demo) .roster-table th:nth-child(2){width:19%}
+#teacherPanel .classroom-screen:not(.is-split-demo) .live-status-stack{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+#teacherPanel .live-row-status{font-size:13px}
+#teacherPanel .live-row-status.is-viewing::before{content:"";display:inline-block;vertical-align:2px;width:7px;height:7px;margin-inline-end:5px;border-radius:50%;background:#138560}
+#teacherPanel .roster-table .open-record,.roster-card .row-actions .open-record{display:inline-flex;align-items:center;justify-content:center;padding:5px;min-width:36px;min-height:36px;max-width:42px;background:transparent;color:#245a4c}
+#teacherPanel .open-record:hover{background:#e1f2ec}
+#teacherPanel .roster-name strong{overflow-wrap:anywhere;white-space:normal}
+#teacherPanel .roster-name{text-align:left;max-width:100%}
+#teacherPanel .classroom-screen.is-split-demo #demoPresentationControls{justify-content:flex-start}
+#teacherPanel .classroom-screen.is-split-demo #demoPresentationStatus{white-space:nowrap}
+#teacherPanel .classroom-screen.is-split-demo .roster-toolbar>div:first-child{flex:1 1 auto}
+#teacherPanel .classroom-screen.is-split-demo .roster-toolbar>div:first-child h3{flex:0 0 auto}
+#teacherPanel .classroom-screen.is-split-demo .roster-toolbar .class-chart-actions{flex:0 1 auto}
+#teacherPanel .classroom-screen.is-split-demo .roster-toolbar{display:flex;flex-flow:row wrap;align-items:center}
+#teacherPanel .classroom-screen.is-split-demo .roster-table :is(th,td):nth-child(1){width:24%}
+#teacherPanel .classroom-screen.is-split-demo .roster-table :is(th,td):nth-child(2){width:23%}
+#teacherPanel .classroom-screen.is-split-demo .roster-table :is(th,td):nth-child(6){width:25%}
+#teacherPanel .classroom-screen.is-split-demo .roster-table :is(th,td):nth-child(7){width:28%}
+#teacherPanel .is-split-demo .roster-table :is(th,td){padding-inline:6px}
+#teacherPanel .classroom-screen #openDemoStudentWindow{width:38px;min-width:38px;min-height:38px;padding:6px}
+#teacherPanel .roster-card .row-actions{justify-content:flex-end;align-items:center}
+#teacherPanel .roster-card .row-actions button{flex:0 1 auto}
+#teacherPanel .roster-card .roster-mobile-live .live-status-stack{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
+.student-extra>summary{cursor:pointer;min-height:40px;line-height:40px;color:#255a48;font-size:14px;font-weight:650}
+.student-extra{border-top:1px solid var(--hair);margin-top:8px}
+#studentDetailContent>.student-extra{padding-inline:10px}
+@media(max-width:760px){
+  #teacherView .teacher-topbar{flex-direction:row;justify-content:space-between;align-items:center}
+  #teacherView .teacher-top-actions{position:relative;width:100%;justify-content:flex-end;gap:6px}
+  #teacherView .teacher-top-actions #backStudent{margin-right:auto}
+  #teacherView .teacher-top-actions :is(.teacher-menu,.teacher-menu:has(.share-options)){position:static}
+  #teacherView .teacher-menu .teacher-menu-pop{position:absolute;top:calc(100% + 5px);left:auto;right:0}
+  #teacherView .teacher-today-chip{display:none}
+  #teacherView .teacher-top-actions>button,#teacherView .teacher-menu>summary{font-size:13px;min-height:40px}
+  #teacherPanel .classroom-screen .classroom-controls-row .classroom-today-context{min-width:58px;padding:5px 8px}
+  #teacherPanel .classroom-screen .classroom-controls-row .classroom-lesson-picker{flex:1 1 120px}
+  #teacherPanel .classroom-screen .classroom-controls-row .classroom-class-picker{flex:1 1 98px}
+  #teacherPanel .classroom-screen.is-split-demo .presentation-teacher-pane .classroom-controls-row{display:flex!important;flex-flow:row wrap;align-items:center}
+  #teacherPanel .is-split-demo .classroom-controls-row .classroom-today-context{width:auto}
+  #teacherPanel .is-split-demo .classroom-controls-row #demoPresentationControls{flex-flow:row wrap;align-items:center;gap:8px;border:0;padding:0;width:100%}
+  #teacherPanel .classroom-screen .classroom-roster-actions{flex-direction:row;align-items:center;justify-content:flex-start;flex-wrap:wrap}
+  #teacherPanel .classroom-screen #classroomLiveBar{flex:1 1 auto;justify-content:flex-end}
+  #teacherPanel .classroom-screen #classroomLiveBar .live-start-copy{margin-right:auto}
+  #teacherPanel .classroom-screen .demo-presentation-controls .demo-student-picker{flex:1 1 97px;width:auto;min-width:0}
+  #teacherPanel .classroom-screen .demo-presentation-controls .demo-student-picker select{min-width:0;max-width:100%;width:auto}
+  #teacherPanel .classroom-screen .demo-presentation-controls .demo-student-picker>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #teacherPanel .classroom-screen .roster-toolbar button{min-height:38px;font-size:13px}
+  #teacherPanel .classroom-screen .roster-toolbar .class-chart-actions{gap:5px}
+  #teacherPanel .classroom-screen .roster-card{padding:7px 12px}
+  #teacherPanel .roster-card .row-actions button.open-record{min-height:40px;min-width:40px}
+  #teacherPanel .classroom-screen .roster-card-head{align-items:center}
+}
+/* Lesson editor: focus on one tab, with optional source tools and student preview. */
+#teacherPanel .prep-toolbar,#teacherPanel .prep-grid{max-width:1080px;margin-inline:auto}
+#teacherPanel:has(.absence-preview.preview-open) :is(.prep-toolbar,.prep-grid){max-width:none}
+#teacherPanel .prep-toolbar{gap:8px;padding:8px 10px;border-color:var(--line);border-radius:16px}
+#teacherPanel .prep-heading{gap:10px}
+#teacherPanel .prep-lesson-number{padding-inline:6px;font-size:17px;color:#184f41}
+#teacherPanel .prep-toolbar .teacher-tool-button{display:inline-flex!important;align-items:center;justify-content:center;height:auto;min-height:40px;width:auto;white-space:nowrap;padding:6px 12px;font-size:14px;font-weight:650;border-color:var(--line);color:#36534d}
+#teacherPanel .prep-toolbar .teacher-tool-button[aria-expanded=true],#teacherPanel #assignToday:disabled{background:#e6f5ef;color:#0b644b;border-color:transparent;opacity:1}
+#teacherPanel .mobile-lesson-select select,#teacherPanel #previewLast{max-width:100%;margin:0}
+#teacherPanel .prep-grid:not(:has(.preview-open)){grid-template-columns:minmax(175px,22%) minmax(0,1fr)!important}
+#teacherPanel .prep-grid #absencePreview:not(.preview-open),#teacherPanel #previewStatus:empty{display:none!important}
+#teacherPanel .prep-grid :is(.editor-column,.lesson-rail,.absence-preview){border-color:var(--line);border-radius:17px;min-width:0}
+#teacherPanel .lesson-rail-item.is-editing{background:#e7f5ef;box-shadow:none;border-color:#bdded1;color:#14553f}
+#teacherPanel .is-editing .lesson-rail-number{background:var(--accent);color:#fff}
+#teacherPanel .lesson-rail-item:not(.is-today) .lesson-rail-title{grid-row:1/3}
+#teacherPanel .lesson-rail-item .draft-dot{grid-column:3;grid-row:1/3;margin:0}
+#teacherPanel .editor-tabs{margin:0;background:#fff;border-radius:17px 17px 0 0;padding:5px 12px 0}
+#teacherPanel .editor-tab.active{color:var(--accent);border-color:var(--accent);background:transparent}
+#teacherPanel .editor-column{padding-bottom:0}
+#teacherPanel .teacher-editor-form{padding-bottom:0}
+#teacherPanel .editor-section{border-bottom:0}
+#teacherPanel .editor-savebar{margin:0}
+#teacherPanel .editor-field textarea{padding-bottom:9px;min-height:60px;overflow-y:auto}
+#teacherPanel .editor-field :is(input,textarea){color:#1b302f;background:#fafcfb;border-color:#dae5e1;border-radius:11px}
+#teacherPanel .editor-field :is(input,textarea):focus{background:white;outline-color:#3b956f}
+#teacherPanel .editor-grid{gap:12px}
+#teacherPanel .lesson-options{border-top:1px solid var(--line);margin-top:8px}
+#teacherPanel .lesson-options .editor-grid{margin:0 0 12px;border:0;padding:0}
+#teacherPanel .lesson-options summary{cursor:pointer;line-height:44px;color:#2a5345;font-weight:650;font-size:14px}
+#teacherPanel .save-draft-button,#teacherPanel #applyAiDraft,#teacherPanel #applyText:enabled{background:var(--accent);border-color:var(--accent);color:white}
+#teacherPanel .save-state,#teacherPanel #correctHint{font-size:13px}
+#teacherPanel :is(#aiDraftTools,#pastePanel){margin:12px;background:#f5faf8;border-color:#dfebe6;overflow-wrap:anywhere}
+#teacherPanel :is(#aiDraftTools,#pastePanel) .small-tool-button:not(.hidden){font-size:14px;min-height:40px;display:inline-flex;align-items:center}
+#teacherPanel #aiDraftStatus:empty,#teacherPanel .ai-draft-actions:not(:has(button:not(.hidden))){margin:0;min-height:0}
+#teacherPanel #absencePreview{overflow-wrap:anywhere}
+#teacherPanel #previewQuizMode{width:100%;max-width:none}
+@media(max-width:999px){
+  #teacherPanel .prep-grid:has(.preview-open){grid-template-columns:minmax(0,1fr)}
+  #teacherPanel .prep-grid:has(.preview-open)>:is(.lesson-rail,.editor-column),#teacherPanel .prep-toolbar:has(#togglePreview[aria-expanded=true]){display:none}
+  #teacherPanel #absencePreview.preview-open{display:block!important;position:static;max-height:none;width:100%;max-width:640px;margin:auto}
+  #teacherPanel #absencePreview.preview-open #previewBack{display:block;width:100%}
+}
+@media(max-width:720px){
+  #teacherPanel .prep-grid:not(:has(.preview-open)){grid-template-columns:minmax(0,1fr)!important}
+  #teacherPanel .prep-lesson-number{display:none}
+  #teacherPanel .prep-toolbar .teacher-tool-button{min-height:44px;padding:5px 8px;font-size:13px}
+  #teacherPanel .prep-heading .mobile-lesson-select{flex:1;grid-template-columns:minmax(0,1fr)}
+  #teacherPanel .editor-tabs{padding-inline:5px}
+}
