@@ -51,7 +51,7 @@ const DEFAULT_CLASS_LESSONS = [
   { title:'환경 변화와 생물', assessment:{question:'사람이 숲의 나무를 베는 활동을 할 때 어떤 점을 살펴보면 좋을까요?',options:['숲 환경과 그곳 생물에게 미칠 수 있는 영향','먹이 사슬 화살표의 색','생물 이름의 글자 수'],answer:0,hint:'사람의 활동으로 달라지는 환경과 그곳에 사는 생물을 함께 생각해 봐요.',explanation:'어떤 생물에게 어떤 영향이 있는지는 사례 자료를 근거로 살펴봐야 해요.'} },
   { title:'생태계 지키기', assessment:{question:'생태계 보전 방법을 정할 때 먼저 하면 좋은 일은 무엇일까요?',options:['자료의 근거를 살펴보고 함께 토의하기','이유 없이 한 가지 방법만 정하기','생물의 생활 환경은 살펴보지 않기'],answer:0,hint:'여러 방법과 그 까닭을 살펴보고 알맞은 실천을 정해요.',explanation:'자료의 근거를 살펴 함께 토의한 뒤, 내가 실천할 일을 정해요.'} }
 ];
-const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','green-charts.js','stage.js','stage.css','lesson-draft.js','service-worker.js']);
+const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','green-charts.js','lesson-draft.js','service-worker.js']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
 function json(res, status, value) {

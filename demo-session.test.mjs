@@ -80,3 +80,53 @@ test('이전 탭에 저장된 예시 순서를 바로잡고 나중에 푼 퀴즈
   assert.equal(restored.at(-1),extra);
   assert.deepEqual(ctx.restoreDemoAttempts(2,restored),restored);
 });
+
+test('기존 시연 주소도 나란히 시연을 열고 개인 링크가 있으면 개인 화면을 우선한다',()=>{
+  function route(suffix) {
+    const location=new URL('https://example.test/'+suffix);
+    const history={replaceState(state,title,url){location.href=url;}};
+    const demo=runInNewContext(extract('const entryHash =','let lessons =')+'isolatedDemo',
+      {window:{location},history,URL,URLSearchParams});
+    return [demo,location.search,location.hash];
+  }
+  assert.deepEqual(route('?today=3&demo=stage'),[true,'?today=3&demo=split','']);
+  assert.deepEqual(route('?demo=split'),[true,'?demo=split','']);
+  assert.deepEqual(route('?demo=stage#token=example'),[false,'?demo=stage','#token=example']);
+  assert.deepEqual(route(''),[false,'','']);
+  const template=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+  assert.doesNotMatch(app+template,/발표 모드|발표 대본|3분 시연 순서|stage-entry|stage\.js/);
+});
+
+test('교사 안내는 선택한 학생의 도움과 주의 확인에 반응하고 연습과 본 퀴즈를 구분한다',()=>{
+  const tip=runInNewContext(extract('const demoActivityTips =','function refreshDemoTeachingTip(')+'demoTeachingTip');
+  const rows=[true,true,true,false,null,null].map(c=>({latest:c===null?null:{correct:c}}));
+  const hint=(state,selected=2)=>tip(true,true,state,2,selected,rows);
+  assert.match(tip(false,true,{}),/실제 학급/);
+  assert.match(hint({activity:'practice'}),/결과가 바뀌지/);
+  assert.match(hint({activity:'correct'}),/4명 중 3명 정답\(75%\)/);
+  assert.match(hint({activity:'correct'},3),/2차시를 고르세요/);
+  assert.match(hint({activity:'chat',nudge:{status:'pending'}}),/학생 확인 완료/);
+  assert.match(hint({activity:'chat',help:{status:'requested'}}),/도움 완료/);
+  assert.match(hint({activity:'solar'}),/원문/);
+  assert.doesNotMatch(hint({activity:'incorrect'}),/1번|2번|3번/);
+});
+
+test('나란히 시연의 교사 안내는 선택 학생의 연결된 화면에서 보낸 활동만 반영한다',()=>{
+  const {teacher,deliver}=setup();
+  let notices=0;
+  teacher.demoActivityTips=new Map([['practice','연습']]);
+  teacher.refreshDemoTeachingTip=()=>notices++;
+  const progress={type:'demo-progress',step:'practice',clientId:'a'};
+  deliver({...progress,clientId:'b'});
+  deliver({...progress,step:'unexpected'});
+  teacher.demoPresentationSelectedStudent=3;
+  deliver(progress);
+  teacher.demoPresentationSelectedStudent=1;
+  assert.equal(notices,0);
+  deliver(progress);
+  assert.equal(notices,1);
+  assert.equal(teacher.demoLiveStudents[1].activity,'practice');
+  teacher.demoLiveActive=false;
+  deliver(progress);
+  assert.equal(notices,1);
+});
