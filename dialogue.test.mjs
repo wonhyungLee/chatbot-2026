@@ -6,7 +6,8 @@ import { handleRequest, resetRateLimitsForTests } from './server.mjs';
 
 const app=readFileSync(new URL('./app.js',import.meta.url),'utf8');
 const piece=(start,end)=>app.slice(app.indexOf(start),app.indexOf(end,app.indexOf(start)));
-const lessons=runInNewContext(piece('const DEFAULT_LESSONS','const STORAGE_KEY')+'DEFAULT_LESSONS');
+const lessons=runInNewContext(piece('const DEFAULT_LESSONS','const STORAGE_KEY')+'const lessons=DEFAULT_LESSONS;'+
+  piece('function lessonPayload()', 'function localSearch(')+'lessonPayload()');
 const say=(answer,nextQuestion='',references=[1])=>({answer,nextQuestion,references});
 function tutor(t){
   const key=process.env.UPSTAGE_API_KEY;
@@ -99,10 +100,12 @@ test('오개념에 대한 모순된 판정을 떼고 교재에서 답할 수 있
 test('카드 한 장으로 두 경로를 잇는 질문에 학생의 조건과 그림을 반영하고 거꾸로 가리키는 답은 걸러 낸다',async t=>{
   const {ask,prompts}=tutor(t);
   const q='그림 그리는데 개구리 카드는 딱 한 장뿐이야. 두 줄을 어떻게 잇지?';
-  const reply='개구리 카드 한 장을 놓고 메뚜기와 애벌레에서 그 카드로 화살표를 하나씩 그려 봐.';
+  const reply='개구리 카드 한 장을 놓고 메뚜기와 애벌레에서 각각 그 카드로 화살표를 하나씩 그려 봐.';
   const r=await ask(q,say(reply,'그럼 메뚜기에서 개구리로 가는 화살표는 왜 메뚜기에서 개구리로 갈까?'));
   assert.equal(r.mode,'Solar 답변');assert.equal(r.answer,reply);assert.equal(r.nextQuestion,'');
   assert.equal(r.drawWeb,true);assert.match(prompts[0].messages[0].content,/화살표/);
+  const d=await ask(q,say(reply,'',[2]));
+  assert.equal(d.mode,'Solar 답변');assert.match(d.sources[0].sentence,/메뚜기 → 개구리.*애벌레 → 개구리/u);
   const question='개구리가 하나뿐인데 메뚜기랑 애벌레를 둘 다 가리키면 돼?';
   const wrong=await ask(question,say('개구리가 하나여도 메뚜기랑 애벌레를 둘 다 가리켜도 돼. 화살표는 먹히는 쪽에서 먹는 쪽으로 그리면 돼.'));
   assert.equal(wrong.reason,'grounding-check');

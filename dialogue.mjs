@@ -125,7 +125,9 @@ export function readDialogue(value,turn,question,allowed,checkReply,lessons){
   const raw=typeof result.answer==='string'?result.answer.trim():'';
   const text=raw.replace(/^(?:(?:응|아니|맞아|맞았어|틀렸어|아니야|틀리지\s*않았어|틀린\s*게\s*아니야|네\s*말이\s*맞아)[.!。,，]+\s*)+(?=\S)/u,'');
   if(!text || text.length>180 || !allowed(text))return null;
-  const cited=unique(refs.map(id=>turn.sources[id-1]));
+  // The diagram is itself part of the explanation. Include the exact passage
+  // supporting both arrows, even when the model cites just the definition.
+  const cited=unique([...(turn.diagramSource?[turn.diagramSource]:[]),...refs.map(id=>turn.sources[id-1])]);
   // A definition and its worked example are sometimes split between source IDs.
   // Expand only within an already-cited lesson, and show any added source too.
   const used=new Set(cited.map(c=>c.lessonIndex));
