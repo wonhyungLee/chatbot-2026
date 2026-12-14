@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { DEFAULT_LESSONS } from './default-lessons.js';
 import { lessonMysteries, readGuess, questionDrafts } from './mystery.js';
 import { mysteryArt } from './mystery-art.js';
 import { planDialogue, readDialogue, solarDialogueRequest } from './dialogue.mjs';
 
-const app=readFileSync(new URL('./app.js',import.meta.url),'utf8');
-const lessons=runInNewContext(app.slice(app.indexOf('const DEFAULT_LESSONS'),app.indexOf('const STORAGE_KEY'))+'DEFAULT_LESSONS')
+const lessons=DEFAULT_LESSONS
   .map((lesson,i)=>({...lesson,index:i+1}));
 const frog=lessonMysteries(lessons[2])[0];
 const yes=()=>true;

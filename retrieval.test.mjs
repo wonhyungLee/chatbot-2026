@@ -1,3 +1,4 @@
+import { DEFAULT_LESSONS } from './default-lessons.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -5,8 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { cleanLessons, findSources } from './server.mjs';
 
 const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
-const defaults = app.slice(app.indexOf('const DEFAULT_LESSONS'), app.indexOf('const STORAGE_KEY'));
-const lessons = cleanLessons(runInNewContext(defaults + 'DEFAULT_LESSONS'));
+const lessons = cleanLessons(DEFAULT_LESSONS);
 const top = q => findSources(q, lessons).slice(0, 3);
 
 test('학생이 이유와 화살표를 함께 물으면 개구리 예시, 먹이그물 정의, 화살표 방향을 함께 찾는다', () => {

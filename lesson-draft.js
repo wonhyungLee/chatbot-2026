@@ -42,12 +42,47 @@ function foodWebDraft(web, title, origin, lessonNumber) {
   }};
 }
 
+// Titles and subject labels describe a lesson. They are not quiz evidence.
+const titleLabel=/^\[?(?:(?:차시|수업|학습)\s*)?(?:제목|주제명?|차시명)\s*(?:\]\s*[:：]?|[:：])\s*/u;
+const isSetup=s=>/^(?:이번\s*시간|오늘은|준비물|학습\s*목표|배움\s*목표)|준비(?:해요|합니다)/u.test(s);
+function topicFromSentence(sentence){
+  const text=sentence.replace(/^(?:오늘은|이번 시간에는|우리는)\s+/u,'').replace(/[.!。！]$/u,'').trim();
+  if(definesFoodWeb(text))return text.match(/먹이\s*그물/u)[0];
+  // Keep multi-word concepts intact, e.g. "분모가 다른 분수의 덧셈은 …".
+  const topic=text.match(/^(.{2,38}?)(?<!같|많|없|있|하|되|않|작|나누)(?:이란|란|은|는)\s/u)?.[1];
+  if(topic&&!/[,:：→]/u.test(topic))return topic;
+  return text.length<=36?text:text.slice(0,35).replace(/\s+\S*$/u,'')+'…';
+}
+
+export function lessonSource(source){
+  let heading='',unit='';
+  const lines=[];
+  for(const raw of source.split(/[\n\r]+/u)){
+    const line=raw.trim().replace(/^#{1,6}\s+/u,'');
+    if(!line||/^\[?(?:교과목?|과목|학년|차시)\s*(?:\]|[:：])/u.test(line))continue;
+    if(/^(?:\d학년\s*)?(?:국어|수학|과학|사회|영어|도덕|체육|음악|미술|실과|창체)$/u.test(line))continue;
+    if(titleLabel.test(line)){heading ||= line.replace(titleLabel,'');continue;}
+    const chapter=line.match(/^(?:소?단원명?)\s*[:：]\s*(.*)/u);
+    if(chapter){unit ||= chapter[1];continue;}
+    const body=line.replace(/^(?:핵심\s*문장|본문|내용|예시)\s*[:：]\s*/u,'');
+    if(body)lines.push(body);
+  }
+  if(!heading&&lines.length>1&&lines[0].length<=60&&
+      !/[.!?。！？:：=→]|(?:요|다|음|함)$/u.test(lines[0])&&!isSetup(lines[0])){
+    heading=lines.shift();
+  }
+  heading=(heading||unit).slice(0,80).trim();
+  const sentences=lines.flatMap(line=>line.split(/(?<=[.!?。！？])\s+/u));
+  const main=sentences.find(s=>s.length>=8&&!isSetup(s))||sentences[0]||'';
+  return {heading,title:heading||topicFromSentence(main),sentences};
+}
+
 // Keep examples verbatim, within the student payload's 350-character limit.
 // A prompt, rejected claim or link is not a worked example.
 export function lessonSequence(sentences,keySentence){
   const usable=sentences.filter(s=>s.length<=350&&!/[?？]|틀린|잘못|오개념|오류|아니|않|정답|지시문|https?:|www\.|<[^>]+>/iu.test(s));
-  const examples=usable.find(s=>s.includes('→'))||
-    usable.find(s=>s!==keySentence&&/예를|예시|연못|숲|나무|먹|햇빛|수련|생물|관계|환경|쓰레기/u.test(s))||
+  const examples=usable.find(s=>s!==keySentence&&/예를|예시|예컨대|가령|→|=/u.test(s))||
+    usable.find(s=>s!==keySentence&&!isSetup(s))||
     usable.find(s=>s===keySentence)||usable[0]||'';
   if(usable.some(definesFoodWeb))return {
     examples,
@@ -66,14 +101,21 @@ export function lessonSequence(sentences,keySentence){
   };
 }
 
-// 교사 편집기와 서버가 같은 근거와 문항을 사용한다. 서버에서는 검증된 인용문만 넘긴다.
-export function sourceDraft(source,lessonNumber,title,options={}){
-  const draft=sourceQuizDraft(source,lessonNumber,title,options);
-  return {...draft,...lessonSequence(draft.sources,draft.keySentence)};
+// Older editors pass the slot title as argument three. Only the source
+// provides a title. The server passes already validated citations as an array.
+export function sourceDraft(source,lessonNumber,settings,legacyOptions={}){
+  const options=settings&&typeof settings==='object'?settings:legacyOptions;
+  const {sentences,title}=Array.isArray(source)
+    ? {sentences:source,title:topicFromSentence(source[0]||'')}
+    : lessonSource(source);
+  const draft=sourceQuizDraft(sentences,lessonNumber,title,options);
+  const sequence=lessonSequence(sentences,draft.keySentence);
+  if(sequence.examples&&!draft.sources.includes(sequence.examples))draft.sources.push(sequence.examples);
+  return {...draft,...sequence};
 }
 
 function sourceQuizDraft(source,lessonNumber,title,{allowSingle=false}={}){
-  const sentences=[...new Set(source.split(/(?<=[.!?。！？])\s+|\n+/u).map(s=>s.trim()).filter(Boolean))]
+  const sentences=[...new Set(source)]
     .filter(s=>s.length>=8&&s.length<=360);
   if(sentences.length<(allowSingle?1:2))throw new Error('서로 다른 문장 두 개 이상을 붙여 주세요. 문장이 길면 마침표로 나눠 주세요.');
   const origin='원문 기반 기본 초안 · AI 미사용';
@@ -98,18 +140,24 @@ function sourceQuizDraft(source,lessonNumber,title,{allowSingle=false}={}){
   if(web)return foodWebDraft(web,title,origin,lessonNumber);
   // 문장에 실제로 등장한 낱말만 고른다. 보기를 채울 수 없으면 적용 가능한 초안을 만들지 않는다.
   const stop=new Set(['함께','그리고','하지만','같은','있는','하는','작은','다른','어떤','여러','서로','우리','이런','이렇게','때문','가장','매우','이용해','향해','통해','크게','해요','해당','다음','무엇','많은','먹는','먹히는']);
-  const words=sentence=>[...new Set((sentence.match(/[가-힣]{2,}/gu)||[])
-    .filter(word=>!stop.has(word)&&!/(?:어요|아요|요|니다|한다|이다|있다|된다|하는|하고|하며|해서|처럼)$/u.test(word))
+  const words=sentence=>[...new Set((sentence.match(/[가-힣]{2,}|\b[a-z]{3,24}\b/giu)||[])
+    .filter(word=>!stop.has(word)&&!/(?:어요|아요|요|니다|한다|이다|있다|된다|하는|하고|하며|해서|처럼|나누는|구하는|똑같이)$/u.test(word))
+    .filter(word=>!/^(?:the|and|you|they|she|our|this|that|are|was|were|can|has|have|for|with|from)$/iu.test(word))
     .map(word=>/(?:달팽이|먹이|지렁이|올챙이|고양이|호랑이|원숭이|곰팡이|거북이|개구리)$/u.test(word)?word:word.replace(/^([가-힣]{2,}?)(?:에서는|에게서|으로부터|에는|으로|에서|에게|까지|부터|보다|이며|은|는|이|가|을|를|의|와|과|도|에|로)$/u,'$1'))
     .filter(word=>!stop.has(word)))];
   const terms=[...new Set(sentences.flatMap(words))];
-  const key=sentences.find(s=>/생물|환경|먹이|연못|숲|보전|나무|햇빛|흙|물|식물|동물|자라|살아/u.test(s));
+  const key=sentences.find(s=>!isSetup(s)&&!/[?？]/u.test(s));
   const prompt='원문에서 빈칸에 들어갈 낱말은 무엇일까요?';
   const hint='빈칸 앞뒤를 읽고 원문에서 같은 문장을 찾아봐요.';
   for(const core of new Set([key,...sentences].filter(Boolean))){
     for(const answer of words(core)){
       if(core.split(answer).length!==2||hint.includes(answer)||prompt.includes(answer))continue;
-      const others=terms.filter(word=>!answer.includes(word)&&!word.includes(answer)).slice(0,2);
+      const others=[];
+      for(const word of terms){
+        if(answer.includes(word)||word.includes(answer)||sentences.includes(core.replace(answer,word)))continue;
+        others.push(word);
+        if(others.length===2)break;
+      }
       if(others.length<2)continue;
       const options=[...others];
       const index=(core.length+lessonNumber)%3;
@@ -118,7 +166,7 @@ function sourceQuizDraft(source,lessonNumber,title,{allowSingle=false}={}){
       return {
         title,origin,keySentence:core,studentLanguage:core,
         goal:'자료에서 핵심 낱말을 찾아 그 뜻을 문장으로 설명할 수 있어요.',
-        misconceptions:'자료에 함께 나온 ‘'+answer+'’와 ‘'+others[0]+'’를 헷갈릴 수 있어요. 각각 어느 문맥에 쓰였는지 확인해요.',
+        misconceptions:'‘'+answer+'’, ‘'+others[0]+'’ 두 낱말의 쓰임을 헷갈릴 수 있어요.',
         assessment:{question:`${prompt} ${cloze}`,options,answer:index,hint,explanation:core},
         supplementProblem:'빈칸에 맞는 낱말을 넣고 완성한 문장을 읽어 볼까요?',
         nextPrompt:'이 문장이 뜻하는 내용을 친구에게 내 말로 설명해 볼까요?',

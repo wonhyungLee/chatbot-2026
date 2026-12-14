@@ -448,7 +448,11 @@ test('실제 학급은 키로 격리되고 학생 링크는 자기 퀴즈 응답
     assert.ok((await stat(storePath)).mode & 0o600);
     setClassStorePathForTests(storePath);
     const persisted=await request(`/api/classes/${firstCredentials.classId}/roster?lesson=2`,{headers:{'x-class-key':firstCredentials.managementKey}}).then(r=>r.json());
-    assert.equal(persisted.students[0].status,'hint-success');
+    // The old pupil's two attempts belong to the original question. They
+    // should not be counted against the replacement after reloading.
+    assert.equal(persisted.students[0].status,'not-attempted');
+    assert.equal(persisted.students[1].status,'supplement');
+    assert.equal(persisted.students[1].attemptCount,3);
     const removed=await request(`/api/classes/${secondCredentials.classId}`,{method:'DELETE',headers:{'x-class-key':firstCredentials.managementKey}});
     assert.equal(removed.status,403);
     const deleteTestClass=await request(`/api/classes/${secondCredentials.classId}`,{method:'DELETE',headers:{'x-class-key':secondCredentials.managementKey}});

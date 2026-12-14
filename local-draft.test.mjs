@@ -1,4 +1,6 @@
-import { sourceDraft } from './lesson-draft.js';
+import { sourceDraft, lessonSource } from './lesson-draft.js';
+import { DEFAULT_LESSONS } from './default-lessons.js';
+import { sourceSubject } from './lesson-store.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,11 +12,13 @@ const helpers=app.split('\n').filter(line=>/^function (?:escapeHTML|renderChoice
 function editor(){
   const nodes=new Map();
   const field=id=>{
-    if(!nodes.has(id))nodes.set(id,{value:'',replaceChildren(){},classList:{add(){},remove(){}}});
+    if(!nodes.has(id))nodes.set(id,{value:'',append(){},replaceChildren(){},classList:{add(){},remove(){}}});
     return nodes.get(id);
   };
   const context={
-    field,sourceDraft,document:{getElementById:id=>field('#'+id),querySelector:field},
+    field,sourceDraft,lessonSource,sourceSubject,DEFAULT_LESSONS,editedTitles:new WeakSet(),editedSubjects:new WeakSet(),
+    document:{getElementById:id=>field('#'+id),querySelector:field,createTextNode:text=>text,
+      createElement:()=>({append(){},set id(name){nodes.set('#'+name,this);}})},
     teacherDrafts:[{title:'수업',assessment:{},examples:'원래 예시'}],lessons:[{title:'수업'}],
     currentTeacherLesson:0,teacherPreviewQuizMode:'review',aiDraftRequestGeneration:0,
     aiDraftRequestController:null,pendingAiLessonDraft:null,
@@ -201,4 +205,129 @@ test('활동을 함께 반영해도 인용 가능한 예시가 없으면 교사�
   ctx.pendingAiLessonDraft={...ctx.localSourceDraft(pond,1),examples:''};
   ctx.applyAiLessonDraft();
   assert.equal(ctx.teacherDrafts[0].examples,'원래 예시');
+});
+
+const areaSource='직사각형의 넓이는 가로와 세로의 길이를 곱해 구해요. 가로가 5cm이고 세로가 3cm인 직사각형의 넓이는 15cm²예요.';
+
+test('먹이 관계 편집기에서 수학 초안을 반영하면 과학 예시가 지워지고 교사가 직접 쓴 제목은 남는다',()=>{
+  for(const manualTitle of ['','우리 반 창문의 넓이']){
+    const ctx=editor();
+    ctx.currentTeacherLesson=1;
+    ctx.lessons=structuredClone(DEFAULT_LESSONS);
+    ctx.teacherDrafts=structuredClone(ctx.lessons);
+    const draft=ctx.teacherDrafts[1];
+    if(manualTitle){draft.title=manualTitle;ctx.editedTitles.add(draft);}
+    ctx.field('#aiDraftSource').value=areaSource;
+    ctx.showLocalAiDraft();
+    assert.equal(ctx.pendingAiLessonDraft?.title,manualTitle||'직사각형의 넓이',ctx.field('#aiDraftStatus').textContent);
+    ctx.applyAiLessonDraft();
+    assert.equal(draft.subject,'수학');
+    assert.equal(draft.title,manualTitle||'직사각형의 넓이');
+    assert.equal(ctx.field('#edTitle').value,draft.title);
+    assert.match(draft.examples,/15cm²/);
+    assert.doesNotMatch(JSON.stringify(draft),/먹이|화살표|생태계|과학|메뚜기/);
+    assert.deepEqual(ctx.lessons[1],DEFAULT_LESSONS[1]);
+  }
+});
+
+test('수학 자료를 어느 차시에 넣어도 이전 제목이나 과학 예시를 가져오지 않는다',()=>{
+  const ctx=editor();
+  for(let lesson=1;lesson<=5;lesson++){
+    ctx.lessons[lesson-1]={title:'먹이사슬'};
+    ctx.teacherDrafts[lesson-1]={title:'먹이그물'};
+    const draft=ctx.localSourceDraft(areaSource,lesson);
+    assert.equal(draft.title,'직사각형의 넓이');
+    assert.doesNotMatch(JSON.stringify(draft),/먹이|생물|화살표|생태계/);
+    assert.equal(draft.assessment.explanation,draft.keySentence);
+    assert.match(draft.examples,/15cm²/);
+    assert.ok(draft.sources.includes(draft.examples));
+    assert.equal(ctx.lessons[lesson-1].title,'먹이사슬');
+  }
+});
+
+test('교과·단원·제목을 문항에 섞지 않고 교사가 쓴 제목을 우선한다',()=>{
+  for(const prefix of ['차시 제목: ','제목：','[수업 주제] ','# ','학습 주제: ']){
+    const title='우리 교실 바닥의 넓이 구하기';
+    const draft=sourceDraft('교과: 수학\n단원명: 도형\n'+prefix+title+'\n'+areaSource,2,'먹이사슬');
+    assert.equal(draft.title,title);
+    assert.ok(draft.sources.every(s=>areaSource.includes(s)));
+    assert.doesNotMatch(JSON.stringify(draft.assessment),/제목|먹이|주제|단원|교과|교실/);
+  }
+  assert.throws(()=>sourceDraft('교과: 수학\n제목: 직사각형의 넓이를 구해 볼까요?',3),/문장/);
+});
+
+test('제목이 없는 수학·국어·사회 자료와 영어 원문에서 새 주제를 찾는다',()=>{
+  const subjects=[
+    ['분모가 다른 분수의 덧셈','분모가 다른 분수의 덧셈은 분모를 같게 만들어 계산합니다. 두 분모의 공배수를 구해 통분합니다.'],
+    ['분수의 나눗셈','분수의 나눗셈은 나누는 수의 역수를 곱해서 계산해요. 예를 들어 1/2 ÷ 1/4는 1/2 × 4/1 = 2입니다.'],
+    ['주장','국어\n주장은 글쓴이가 내세우는 생각입니다. 근거는 주장을 뒷받침하는 까닭입니다.'],
+    ['민주주의','사회\n민주주의는 국민이 주인이 되는 정치 제도예요. 국민은 선거를 통해 대표를 뽑아요.'],
+    ['My future job','영어\nMy future job\nI want to be a doctor. She wants to be a teacher.']
+  ];
+  for(const [title,source] of subjects){
+    const draft=sourceDraft(source,2,'먹이사슬');
+    assert.equal(draft.title,title);
+    const {question,answer,options,explanation}=draft.assessment;
+    assert.ok(question.replace('______',options[answer]).endsWith(explanation));
+    assert.doesNotMatch(JSON.stringify(draft),/먹이사슬|생태계/);
+  }
+});
+
+test('AI에 차시 예시를 보내지 않고 엉뚱한 응답 제목은 원문 제목으로 바꾼다',async t=>{
+  const {handleRequest,resetRateLimitsForTests}=await import('./server.mjs');
+  const previous=process.env.UPSTAGE_API_KEY;
+  t.after(()=>{
+    if(previous===undefined)delete process.env.UPSTAGE_API_KEY;
+    else process.env.UPSTAGE_API_KEY=previous;
+    resetRateLimitsForTests();
+  });
+  process.env.UPSTAGE_API_KEY='only-for-local-tests';
+  resetRateLimitsForTests();
+  const sent=[];
+  let proposedTitle;
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    const {messages}=JSON.parse(init.body);
+    sent.push(messages);
+    const content=JSON.stringify({title:proposedTitle,sourceRefs:[1,2],question:'______의 넓이는 가로와 세로의 길이를 곱해 구해요.',
+      options:['직사각형','가로','세로'],answer:0,answerText:'직사각형'});
+    return Response.json({choices:[{finish_reason:'stop',message:{content}}]});
+  });
+  for(const [source,proposal,expected] of [
+    [areaSource,'먹이그물로 연결하기','직사각형의 넓이'],
+    [areaSource,'가로와 세로','가로와 세로'],
+    ['수업 제목: 우리 교실의 넓이\n'+areaSource,'가로와 세로','우리 교실의 넓이']
+  ]){
+    proposedTitle=proposal;
+    const result={};
+    await handleRequest({url:'/api/lesson-draft',method:'POST',headers:{},clientIp:'127.0.0.1',
+      async *[Symbol.asyncIterator](){yield JSON.stringify({lesson:3,source});}},
+      {writeHead(status){result.status=status;},end(bytes){result.data=JSON.parse(bytes);}});
+    assert.equal(result.status,200,JSON.stringify(result.data));
+    assert.equal(result.data.draft.title,expected);
+    assert.doesNotMatch(JSON.stringify([sent.at(-1),result.data.draft]),/초등 과학 교사|먹이사슬|먹이그물|생태계/);
+    const input=JSON.parse(sent.at(-1)[1].content);
+    assert.equal(input.sourceSentences.length,2);
+    assert.equal(input.title,source===areaSource?'직사각형의 넓이':'우리 교실의 넓이');
+  }
+});
+
+test('같은 차시에서 저장 전 두 번 생성해도 직전 초안의 제목과 교과를 이어받지 않는다',()=>{
+  const ctx=editor();
+  ctx.currentTeacherLesson=2;
+  ctx.lessons=structuredClone(DEFAULT_LESSONS);
+  ctx.teacherDrafts=structuredClone(ctx.lessons);
+  for(const [text,subject,title] of [
+    [areaSource,'수학','직사각형의 넓이'],
+    ['교과: 사회\n제목: 민주주의와 선거\n민주주의는 국민이 주인인 정치 제도예요. 선거를 통해 국민의 대표를 뽑아요.','사회','민주주의와 선거'],
+    ['교과: 국어\n제목: 문단의 중심 생각\n중심 문장은 글쓴이의 생각을 대표하는 문장이에요. 뒷받침 문장은 중심 문장을 자세히 설명해요.','국어','문단의 중심 생각']
+  ]){
+    ctx.field('#aiDraftSource').value=text;
+    ctx.showLocalAiDraft();
+    assert.equal(ctx.pendingAiLessonDraft?.title,title,ctx.field('#aiDraftStatus').textContent);
+    ctx.applyAiLessonDraft();
+    assert.equal(ctx.teacherDrafts[2].subject,subject);
+    assert.equal(ctx.field('#edTitle').value,title);
+    assert.equal(ctx.teacherDrafts[2].standalone,true);
+    assert.doesNotMatch(JSON.stringify(ctx.teacherDrafts[2]),/먹이|메뚜기|과학/);
+  }
 });

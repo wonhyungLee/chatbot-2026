@@ -4,12 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#f5f8fa" />
-  <meta name="description" content="그림을 관찰하고, 초록이에게 내 생각을 설명하며 과학을 배워요." />
+  <meta name="description" content="그림을 관찰하고, 초록이에게 내 생각을 설명하며 배워요." />
   <title>초록이의 숲 교실</title>
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/sprout-art.css" />
   <link rel="stylesheet" href="/studio.css" />
   <link rel="stylesheet" href="/woodland.css" />
+  <link rel="stylesheet" href="/journal.css" />
   <script src="/green-charts.js" defer></script>
   <script type="module" src="/app.js"></script>
 </head>
@@ -52,7 +53,7 @@
 
     <main id="teacherView" class="teacher-view hidden">
       <header class="teacher-topbar">
-        <div class="teacher-logo"><span aria-hidden="true"></span>초록이</div><nav id="teacherMainTabs" class="teacher-main-tabs" aria-label="교사 주요 화면"><button type="button" data-main-panel="classroom" class="active">우리 반</button><button type="button" data-main-panel="materials">수업 준비</button></nav>
+        <div class="teacher-logo"><span aria-hidden="true"></span>초록이</div><nav id="teacherMainTabs" class="teacher-main-tabs" aria-label="교사 주요 화면"><button type="button" data-main-panel="classroom" class="active">우리 반</button><button type="button" data-main-panel="materials">수업 준비</button><button type="button" data-main-panel="journal">수업 기록</button></nav>
         <div class="teacher-top-actions">
           <span class="teacher-today-chip" id="teacherTodayLabel">오늘 · 3차시</span>
           <button id="backStudent" class="teacher-back" type="button">학생 화면</button>
@@ -60,7 +61,7 @@
             <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 4a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>공유</summary>
             <div class="teacher-menu-pop share-options">
               <button id="copyDemoLink" type="button">일반 링크 복사</button>
-              <p>일반 링크는 퀴즈 결과를 기록하지 않아요.</p>
+              <p>일반 링크는 기본 예시를 열어요.</p>
               <p>기록·알림은 명단의 개인 링크를 쓰세요.</p>
             </div>
           </details>
@@ -72,7 +73,7 @@
               <button id="exportData" type="button">JSON 내보내기</button>
               <button id="importTrigger" type="button">JSON 가져오기</button>
               <input id="jsonImport" type="file" accept="application/json,.json" hidden/>
-              <p>자료·응답은 교사용 학급 기록에 보관돼요.</p>
+              <p>교안은 이 기기에, 수업 기록은 학급에 저장돼요.</p>
             </div>
           </details>
         </div>

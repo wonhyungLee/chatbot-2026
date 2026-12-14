@@ -1,3 +1,4 @@
+import { DEFAULT_LESSONS, quizLessonFor, isCustomLesson } from './default-lessons.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,8 +7,8 @@ import { handleRequest, resetRateLimitsForTests } from './server.mjs';
 
 const app=readFileSync(new URL('./app.js',import.meta.url),'utf8');
 const piece=(start,end)=>app.slice(app.indexOf(start),app.indexOf(end,app.indexOf(start)));
-const lessons=runInNewContext(piece('const DEFAULT_LESSONS','const STORAGE_KEY')+'const lessons=DEFAULT_LESSONS;'+
-  piece('function lessonPayload()', 'function localSearch(')+'lessonPayload()');
+const lessons=runInNewContext(piece('function lessonPayload()', 'function localSearch(')+'lessonPayload()',
+  {lessons:DEFAULT_LESSONS, DEFAULT_LESSONS, quizLessonFor, isCustomLesson, studentState:{today:3}});
 const say=(answer,nextQuestion='',references=[1])=>({answer,nextQuestion,references});
 function tutor(t){
   const key=process.env.UPSTAGE_API_KEY;
@@ -115,7 +116,7 @@ test('카드 한 장으로 두 경로를 잇는 질문에 학생의 조건과 �
 
 test('학생 창과 나란히 시연 모두 입력한 말과 교재만 보내며 퀴즈와 실제 학습 질문을 구분한다',async()=>{
   for(const popup of [false,true]){
-    const ctx={isDemoStudentWindow:true,isDemoStudentEmbedded:!popup,lessons,studentState:{today:4,last:1},summaryCursor:null,
+    const ctx={DEFAULT_LESSONS, quizLessonFor, isCustomLesson, isDemoStudentWindow:true,isDemoStudentEmbedded:!popup,lessons,studentState:{today:4,last:1},summaryCursor:null,
       quizLessonIndex:null,previousExplanation:null,linkedSessionToken:'private',data:[],
       async fetch(url,{body}){this.data.push(JSON.parse(body));return Response.json({});}};
     ctx.fetch=ctx.fetch.bind(ctx);
@@ -220,4 +221,22 @@ test('짧은 설명도 해당 차시의 수수께끼와 연결한다',async t=>{
     assert.equal(result.mode,'Solar 답변',q);
     assert.ok(data().evidence.every(s=>s.lesson===lesson));
   }
+});
+
+test('교과가 바뀌면 제목과 자료 속 식으로 현재 차시를 찾아 답하고 다른 단원의 질문은 섞지 않는다',async t=>{
+  const {ask,prompts,data}=tutor(t);
+  const lessons=[null,null,{
+    title:'분수의 덧셈',goal:'분모가 같은 분수를 더할 수 있다.',
+    keySentence:'분모가 같으면 분자끼리 더하고 분모는 그대로 둬요.',examples:'1/5 + 2/5 = 3/5예요.'
+  },null,null];
+  for(const q of ['분수의 덧셈은 뭐야?','1/5+2/5은?']){
+    const result=await ask(q,say('분모가 같으면 분자끼리 더해.'),{lesson:3},{lessons});
+    assert.ok(result.sources.length>0);
+    assert.ok(result.sources.every(s=>s.lessonIndex===3));
+    assert.ok(data().evidence.every(s=>s.lesson===3));
+    assert.doesNotMatch(JSON.stringify(prompts.at(-1)),/과학 친구|먹이사슬|개구리/u);
+  }
+  const missing=await ask('먹이사슬이 뭐야?',null,{lesson:3},{lessons});
+  assert.equal(missing.mode,'no-evidence');
+  assert.equal(prompts.length,2);
 });

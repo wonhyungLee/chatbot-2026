@@ -41,6 +41,23 @@ async function init() {
       student_hashes jsonb GENERATED ALWAYS AS
         (jsonb_path_query_array(data, '$.students[*].tokenHash')) STORED
     )`);
+    // Live polling locks only the current class. Lesson history grows independently.
+    await client.query(`CREATE TABLE IF NOT EXISTS choroki_lesson_history (
+      class_id text NOT NULL REFERENCES choroki_classes(class_id) ON DELETE CASCADE,
+      session_id text NOT NULL,
+      sequence_no bigint GENERATED ALWAYS AS IDENTITY,
+      started_at bigint NOT NULL,
+      lesson smallint NOT NULL CHECK (lesson BETWEEN 1 AND 5),
+      material jsonb NOT NULL,
+      PRIMARY KEY (class_id, session_id)
+    )`);
+    // Keep the existing anonymous scores separate from the teaching material.
+    await client.query(`CREATE TABLE IF NOT EXISTS choroki_saved_quizzes (
+      class_id text NOT NULL REFERENCES choroki_classes(class_id) ON DELETE CASCADE,
+      quiz_key text NOT NULL,
+      scores jsonb NOT NULL,
+      PRIMARY KEY (class_id, quiz_key)
+    )`);
     await client.query(`CREATE TABLE IF NOT EXISTS choroki_vapid (
       singleton boolean PRIMARY KEY CHECK (singleton),
       key_pair jsonb NOT NULL
@@ -50,6 +67,43 @@ async function init() {
     throw error;
   });
   await schemaReady;
+}
+
+// Only used after teacher authentication, within the locked class transaction.
+function classArchive(client, classId) {
+  return {
+    async add({ id, startedAt, lesson, material }) {
+      await client.query(`INSERT INTO choroki_lesson_history
+        (class_id, session_id, started_at, lesson, material)
+        VALUES ($1, $2, $3, $4, $5)`, [classId, id, startedAt, lesson, JSON.stringify(material)]);
+    },
+    async list() {
+      const result = await client.query(`SELECT session_id AS id, started_at AS "startedAt",
+        lesson, material->>'title' AS title, COALESCE(material->>'subject', '') AS subject
+        FROM choroki_lesson_history WHERE class_id = $1
+        ORDER BY started_at DESC, sequence_no DESC`, [classId]);
+      return result.rows.map(row => ({ ...row, startedAt: Number(row.startedAt) }));
+    },
+    async detail(id) {
+      const { rows: [row] } = await client.query(`SELECT session_id AS id, started_at AS "startedAt",
+        lesson, material FROM choroki_lesson_history WHERE class_id = $1 AND session_id = $2`,
+        [classId, id]);
+      return row && { ...row, startedAt: Number(row.startedAt) };
+    },
+    async saveScores(key, scores) {
+      await client.query(`INSERT INTO choroki_saved_quizzes (class_id, quiz_key, scores)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (class_id, quiz_key) DO UPDATE SET scores = EXCLUDED.scores`,
+        [classId, key, JSON.stringify(scores)]);
+    },
+    async takeScores(key) {
+      // Move matching attempts back to the active class in this same transaction.
+      const { rows } = await client.query(
+        'DELETE FROM choroki_saved_quizzes WHERE class_id = $1 AND quiz_key = $2 RETURNING scores',
+        [classId, key]);
+      return rows[0]?.scores;
+    }
+  };
 }
 
 export async function withClassTransaction({ classId, tokenHash, create, all }, callback) {
@@ -72,7 +126,7 @@ export async function withClassTransaction({ classId, tokenHash, create, all }, 
       classes[class_id] = data;
       before.set(class_id, JSON.stringify(data));
     }
-    const result = await callback({ version: 1, classes });
+    const result = await callback({ version: 1, classes, archive: classId && classArchive(client, classId) });
     for (const id of before.keys()) {
       if (!Object.hasOwn(classes, id)) await client.query('DELETE FROM choroki_classes WHERE class_id = $1', [id]);
     }

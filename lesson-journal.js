@@ -1,0 +1,233 @@
+const zone = 'Asia/Seoul';
+const dayFormat = new Intl.DateTimeFormat('sv-SE', {timeZone:zone, year:'numeric', month:'2-digit', day:'2-digit'});
+const timeFormat = new Intl.DateTimeFormat('en-GB', {timeZone:zone, hour:'2-digit', minute:'2-digit'});
+const monthLabel = month => month.slice(0,4)+'년 '+Number(month.slice(5,7))+'월';
+const dayLabel = day => monthLabel(day)+' '+Number(day.slice(8))+'일';
+const normalize = s => s.normalize('NFKC').toLowerCase().replace(/\s+/gu,'');
+
+export function indexJournal(records) {
+  return records.filter(r => Number.isFinite(r.startedAt) && !isNaN(new Date(r.startedAt)))
+    .map(r => ({...r, day:dayFormat.format(r.startedAt), time:timeFormat.format(r.startedAt),
+      key:normalize([r.subject,r.title].join(' '))}))
+    .sort((a,b) => b.startedAt-a.startedAt);
+}
+
+export function filterJournal(rows, search, datePrefix='') {
+  const words = search.trim().split(/\s+/u).map(normalize);
+  return rows.filter(r => r.day.startsWith(datePrefix) && words.every(w => r.key.includes(w)));
+}
+
+export function journalMonth(month, rows, offset=0) {
+  const [year,m] = month.split('-').map(Number);
+  const start = new Date(Date.UTC(year,m-1+offset,1));
+  const key = start.toISOString().slice(0,7);
+  const counts = Array(new Date(Date.UTC(year,m+offset,0)).getUTCDate()).fill(0);
+  for (const r of rows) if (r.day.startsWith(key)) counts[Number(r.day.slice(8))-1]++;
+  return {key, weekday:start.getUTCDay(), counts};
+}
+
+function element(tag, value, className) {
+  const el=document.createElement(tag);
+  if(className)el.className=className;
+  if(value!=null)el.textContent=value;
+  if(tag==='button')el.type='button';
+  return el;
+}
+
+function showMaterial(body, material) {
+  const facts=element('dl');
+  const fields=[['목표','goal'],['핵심 문장','keySentence'],['예시','examples'],['첫 활동','firstActivity'],['수업 활동','activity'],['거꾸로 설명하기','reversePrompt']];
+  for(const [name,field] of fields)if(material[field])facts.append(element('dt',name),element('dd',material[field]));
+  body.append(facts);
+  const q=material.assessment;
+  if(q?.question && Array.isArray(q.options)){
+    const quiz=element('section',null,'journal-quiz');
+    quiz.append(element('h4','이 차시 퀴즈'),element('strong',q.question));
+    const choices=element('ol');
+    q.options.forEach((value,i)=>{
+      const li=element('li',value);
+      if(i===q.answer)li.append(element('b','정답','journal-tag'));
+      choices.append(li);
+    });
+    quiz.append(choices);
+    if(q.hint)quiz.append(element('p','힌트 · '+q.hint));
+    if(q.explanation)quiz.append(element('p',q.explanation));
+    body.append(quiz);
+  }
+  const extra=element('dl');
+  for(const [name,field] of [['성취기준','curriculum'],['쉬운 설명','studentLanguage'],['예상 오개념','misconceptions'],['보충 문제','supplementProblem'],['다음 발문','nextPrompt']]){
+    if(material[field])extra.append(element('dt',name),element('dd',material[field]));
+  }
+  if(extra.childElementCount){
+    const details=element('details');
+    details.append(element('summary','성취기준·학습 지원'),extra);
+    body.append(details);
+  }
+}
+
+export function renderJournal(panel,{sources,initial,list,read,reuse}){
+  const root=element('section',null,'journal');
+  root.innerHTML=`
+    <header class="journal-tools">
+      <h2>수업 기록</h2>
+      <select aria-label="기록 종류와 학급"></select>
+      <input type="search" placeholder="교과·제목 검색" aria-label="전체 기간 교과·제목 검색" />
+    </header>
+    <div class="journal-layout">
+      <section class="journal-calendar" aria-label="수업 달력">
+        <header><button type="button" aria-label="이전 달">‹</button>
+          <select aria-label="기록이 있는 달"></select><button type="button" aria-label="다음 달">›</button>
+        </header>
+        <div class="journal-week" aria-hidden="true"></div>
+        <div class="journal-days"></div>
+      </section>
+      <section class="journal-results">
+        <header><h3 aria-live="polite"></h3><button type="button" aria-label="검색과 날짜 초기화">전체 보기</button></header>
+        <div class="journal-list"></div>
+      </section>
+    </div>
+    <dialog aria-labelledby="journal-title">
+      <header><div><small></small><h3 id="journal-title"></h3></div><button type="button" aria-label="기록 닫기" autofocus>×</button></header>
+      <article tabindex="0"></article>
+      <footer><select aria-label="복사할 차시"></select><button type="button">초안으로 복사</button></footer>
+    </dialog>`;
+  panel.replaceChildren(root);
+  const find=sel=>root.querySelector(sel);
+  const source=find('.journal-tools select'), search=find('input'), calendar=find('.journal-days');
+  const monthSelect=find('.journal-calendar select'), results=find('.journal-list'), heading=find('.journal-results h3');
+  const resetButton=find('.journal-results header button'), picker=find('.journal-calendar');
+  const dialog=find('dialog'), body=find('article'), footer=find('footer'), slot=find('footer select');
+  const today=dayFormat.format(Date.now()), current=today.slice(0,7);
+  const kind=()=>sources.find(item=>item.id===source.value)?.kind;
+  let rows=[], month=current, period='', request=0, detailRequest=0;
+  for(const item of sources)source.add(new Option(item.label,item.id,false,item.id===initial));
+  for(const label of '일월화수목금토')find('.journal-week').append(element('span',label));
+  for(let i=1;i<=5;i++)slot.add(new Option(i+'차시',String(i-1)));
+  find('dialog header button').onclick=()=>dialog.close();
+
+  function retry(host, message, action){
+    const btn=element('button','다시 시도');
+    btn.onclick=action;
+    host.replaceChildren(element('p',message,'journal-empty'),btn);
+  }
+  async function openRecord(row){
+    const version=++detailRequest;
+    const dateName=kind()==='saved'?'저장':kind()==='demo'?'시연':'수업';
+    find('dialog small').textContent=[dateName,dayLabel(row.day)+' '+row.time,row.subject,row.lesson+'차시'].filter(Boolean).join(' · ');
+    find('#journal-title').textContent=row.title;
+    footer.hidden=true;
+    body.textContent='불러오는 중…';
+    if(!dialog.open)dialog.showModal();
+    const valid=()=>version===detailRequest && dialog.open && root.parentNode===panel;
+    try{
+      const {material}=await read(source.value,row.id);
+      if(!valid())return;
+      body.replaceChildren();
+      showMaterial(body,material);
+      body.scrollTop=0;
+      slot.value=String(row.lesson-1);
+      find('footer button').onclick=()=>reuse(structuredClone(material),Number(slot.value));
+      footer.hidden=false;
+    }catch{
+      if(valid())retry(body,'기록을 열 수 없어요.',()=>openRecord(row));
+    }
+  }
+
+  function drawCalendar(matches){
+    const {weekday,counts}=journalMonth(month,matches);
+    const choices=new Set([current,month,...matches.map(row=>row.day.slice(0,7))]);
+    monthSelect.replaceChildren();
+    for(const key of [...choices].sort().reverse())monthSelect.add(new Option(monthLabel(key),key,false,key===month));
+    calendar.replaceChildren();
+    counts.forEach((count,i)=>{
+      const day=month+'-'+String(i+1).padStart(2,'0');
+      const button=element('button',i+1);
+      if(!i)button.style.gridColumnStart=String(weekday+1);
+      button.disabled=!count;
+      button.setAttribute('aria-label',dayLabel(day)+' · '+count+'건');
+      button.setAttribute('aria-pressed',String(day===period));
+      if(day===today)button.setAttribute('aria-current','date');
+      if(count)button.append(element('small',count>99?'99+':count));
+      button.onclick=()=>{
+        period=period===day?month:day;
+        draw();
+        calendar.children[i].focus({preventScroll:true});
+      };
+      calendar.append(button);
+    });
+  }
+
+  function draw(matches=filterJournal(rows,search.value)){
+    const visible=period ? matches.filter(row=>row.day.startsWith(period)) : matches;
+    drawCalendar(matches);
+    const title=!period?'전체 기간':period.length===7?monthLabel(period):dayLabel(period);
+    heading.textContent=title+' · '+visible.length+'건';
+    results.replaceChildren();
+    if(!visible.length){
+      const empty=kind()==='saved'?'수업 준비에서 교안을 저장하면 여기에 쌓여요.':
+        kind()==='demo'?'시연을 시작하면 여기에 기록돼요.':'수업을 시작하면 여기에 기록돼요.';
+      results.append(element('p',rows.length?'조건에 맞는 기록이 없어요.':empty,'journal-empty'));
+      return;
+    }
+    let position=0;
+    function more(){
+      const end=Math.min(visible.length,position+24);
+      for(;position<end;position++){
+        const row=visible[position];
+        if(row.day!==visible[position-1]?.day)results.append(element('h4',dayLabel(row.day)));
+        const button=element('button',null,'journal-row');
+        button.append(element('time',row.time),element('span',row.subject||row.lesson+'차시','journal-tag'),
+          element('strong',row.title));
+        if(row.subject)button.append(element('span',row.lesson+'차시','journal-slot'));
+        button.onclick=()=>openRecord(row);
+        results.append(button);
+      }
+      if(position<visible.length){
+        const next=element('button','더 보기','journal-more');
+        next.onclick=()=>{const previous=next.previousElementSibling;next.remove();more();
+          const sibling=previous.nextElementSibling;
+          (sibling.matches('button')?sibling:sibling.nextElementSibling).focus();};
+        results.append(next);
+      }
+    }
+    more();
+  }
+
+  function go(key){
+    month=period=key;
+    draw();
+  }
+  function reset(){
+    search.value=period='';
+    month=rows[0]?.day.slice(0,7)||current;
+    draw();
+  }
+  async function load(){
+    const version=++request;
+    rows=[];reset();
+    picker.inert=search.disabled=resetButton.disabled=true;
+    heading.textContent='불러오는 중…';results.replaceChildren();
+    const valid=()=>version===request && root.parentNode===panel;
+    try{
+      const data=await list(source.value);
+      if(!valid())return;
+      rows=indexJournal(data);
+      picker.inert=search.disabled=resetButton.disabled=false;
+      reset();
+    }catch{
+      if(!valid())return;
+      heading.textContent='연결 오류';
+      retry(results,'기록을 불러오지 못했어요.',load);
+    }
+  }
+  source.onchange=load;
+  search.oninput=()=>{
+    const matches=filterJournal(rows,search.value);
+    period='';month=matches[0]?.day.slice(0,7)||current;draw(matches);
+  };
+  monthSelect.onchange=()=>go(monthSelect.value);
+  find('.journal-calendar button:first-child').onclick=()=>go(journalMonth(month,[], -1).key);
+  find('.journal-calendar button:last-child').onclick=()=>go(journalMonth(month,[], 1).key);
+  resetButton.onclick=reset;
+  return load();
+}
