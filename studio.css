@@ -65,9 +65,14 @@ body:not(.demo-student-window):has(#studentView:not(.hidden)){background:linear-
 .garden-tasks button:disabled{color:#518967;opacity:1}
 .garden-tasks i{font-size:17px;font-style:normal;color:#438063}
 .grove-note{text-align:center;font-size:12px;color:#557368;margin:6px 0 0;word-break:keep-all}
-.garden-reward{position:absolute;inset:64px 12px auto auto;z-index:8;background:#fffffff7;box-shadow:0 6px 24px #16352824;display:flex;gap:8px;padding:8px 15px 8px 8px;border-radius:18px;align-items:center;pointer-events:none;font-size:14px}
-.garden-reward span{width:48px;height:48px}.garden-reward small{display:block;font-size:12px;color:#546962}
-@media(prefers-reduced-motion:no-preference){.garden-reward{animation:leaf-toast 2.6s both ease-out}@keyframes leaf-toast{0%,100%{opacity:0;transform:translateY(8px) scale(.94)}12%,75%{opacity:1;transform:none}}}
+#gardenOpen{position:relative}
+#gardenOpen .garden-reward{
+  position:absolute;inset:0;display:grid;place-content:center;border-radius:inherit;
+  background:#e1f8dc;color:#165734;white-space:pre;text-align:center;
+  font-size:12px;line-height:1.2;pointer-events:none
+}
+#suggestedQuestions button:focus-visible,#chatMessages button[data-bud]:focus-visible{outline-offset:-3px}
+@media(prefers-reduced-motion:reduce){#chatMessages{scroll-behavior:auto}}
 @media(max-width:660px){
  #chatScreen .chat-header{gap:5px;flex-wrap:wrap;height:auto}
  #chatScreen .chat-avatar{display:none}
@@ -337,6 +342,14 @@ body:not(.demo-student-window):has(#studentView:not(.hidden)){background:linear-
   .mystery-picture{width:78px}
   #chatScreen.has-interacted #suggestedQuestions{gap:5px;max-height:100px;min-height:0}
   #chatScreen.has-interacted #suggestedQuestions .suggestion-chip{min-height:39px;font-size:13px;padding:6px 10px;gap:6px}
+}
+@media(max-height:520px){
+  #chatScreen.is-first-turn #chatMessages{padding-block:2px}
+  #chatScreen.is-first-turn #chatMessages .message-row.bot>button[data-bud]{width:42px!important;height:42px!important;min-width:42px!important;flex-basis:42px!important}
+  #chatScreen.is-first-turn #suggestedQuestions .mystery-invite{min-height:64px;padding-block:3px}
+  #chatScreen.is-first-turn .mystery-title{gap:1px}
+  #chatScreen.is-first-turn #suggestedQuestions{gap:4px;padding-block:3px}
+  #chatScreen.is-first-turn #suggestedQuestions .suggestion-card:not(.mystery-invite){min-height:35px;padding-block:3px}
 }
 @media(prefers-reduced-motion:no-preference){
   #chatScreen .message-row:not(.nudge-reaction-row)>.message-bubble{animation:message-appear .31s cubic-bezier(.19,.85,.35,1.18) both;transform-origin:bottom left}

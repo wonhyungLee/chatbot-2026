@@ -31,6 +31,10 @@ export function makeGarden(runTask){
   const landing=document.querySelector('#gardenHome');
   const hero=document.querySelector('#startChatCharacter');
   const avatar=document.querySelector('.chat-avatar');
+  const rewardStatus=document.createElement('span');
+  rewardStatus.className='visually-hidden';
+  rewardStatus.setAttribute('role','status');
+  header.after(rewardStatus);
   const pocket=new Map();
   let current='',state=gardenState(),persist=false,blink,notice;
 
@@ -79,6 +83,7 @@ export function makeGarden(runTask){
   function clearNotice(){
     clearTimeout(blink);
     notice?.remove();
+    rewardStatus.textContent='';
     notice=null;
   }
   function open(){
@@ -116,12 +121,21 @@ export function makeGarden(runTask){
     const awarded=tasks.find(t=>t.action===action);
     state=next;save();paint();clearNotice();
     if(dialog.open){refresh();return;}
-    const anchor=document.querySelector('#activityDialog[open]')||document.querySelector('#chatScreen');
-    if(anchor.classList.contains('hidden')||anchor.querySelector('.nudge-reaction-row:not(.is-acknowledged)'))return;
-    const toast=document.createElement('div');
-    toast.className='garden-reward';toast.setAttribute('role','status');
-    toast.innerHTML=`<span>${sproutArt('happy',awarded.id)}</span><div><strong>${awarded.title}${state.outfit===awarded.id?' 착용!':' 받았어!'}</strong><small>${state.done.length===3?'우리 숲이 다 자랐어!':'내 숲에서 초록이를 꾸며 봐.'}</small></div>`;
-    anchor.append(toast);notice=toast;
+    const message=awarded.title+(state.outfit===awarded.id?' 착용!':' 받았어!');
+    const feedback=document.querySelector('#activityDialog[open] .web-feedback');
+    if(feedback){
+      feedback.append(' '+message);
+      return;
+    }
+    const chat=document.querySelector('#chatScreen');
+    if(chat.classList.contains('hidden')||chat.querySelector('.nudge-reaction-row:not(.is-acknowledged)'))return;
+    // Keep the reward within the existing control, clear of messages and help.
+    notice=document.createElement('span');
+    notice.className='garden-reward';
+    notice.setAttribute('aria-hidden','true');
+    notice.textContent=(awarded.id==='scarf'?'스카프':awarded.title)+'\n'+(state.outfit===awarded.id?'착용!':'획득!');
+    header.append(notice);
+    rewardStatus.textContent=message+' '+(state.done.length===3?'우리 숲이 다 자랐어!':'내 숲에서 초록이를 꾸며 봐.');
     blink=setTimeout(clearNotice,2600);
   }
   return {open,select,reset,earn,face:mood=>sproutArt(mood,state.outfit)};

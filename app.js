@@ -391,7 +391,7 @@ function reportDemoActivity(step) {
   demoStudentChannel?.postMessage({type:'demo-progress',step,sessionId:demoStudentSessionId,
     studentNumber:demoStudentNumber,clientId:demoStudentClientId});
 }
-function enterChat() {
+function enterChat(event) {
   if(isDemoStudentWindow&&!demoStudentActive){setDemoStudentStage('교사 수업 시작을 기다려요.',false);return;}
   chatOpen = true;
   reportDemoActivity('chat');
@@ -407,15 +407,20 @@ function enterChat() {
   }
   updateStudentHelpPanel();
   updateLessonLabels();
-  document.querySelector('#studentQuestion').blur();
+  const input=document.querySelector('#studentQuestion');
+  if(event?.detail===0){
+    const first=document.querySelector('#chatScreen.is-first-turn #suggestedQuestions button');
+    (first||input).focus();
+  }else input.blur();
 }
-function exitChat() {
+function exitChat(event) {
   if(questionInFlight){resetTopic();setSuggestions(initialSuggestions());}
   reportDemoActivity('start');
   chatOpen = false;
   document.querySelector('#chatScreen').classList.add('hidden');
   document.querySelector('#startScreen').classList.remove('hidden');
   document.querySelector('.app-shell').classList.remove('chat-active');
+  if(event?.detail===0)document.querySelector('#startChatButton').focus();
 }
 function markChatInteracted() {
   const screen = document.querySelector('#chatScreen');
