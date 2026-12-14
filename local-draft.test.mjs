@@ -99,3 +99,64 @@ test('잘못된 방향을 지적한 문장을 정답의 근거로 삼지 않는�
   const draft=sourceDraft('화살표가 먹히는 생물에서 먹는 생물로 향하지 않는다고 생각했어요. 연못에서 수초는 햇빛을 받아요.',2,'먹이 관계');
   assert.doesNotMatch(draft.assessment.question,/화살표는 어느 쪽/);
 });
+
+const webQuote='수초 → 달팽이 → 작은 물고기 → 왜가리와 수초 → 작은 물고기 → 왜가리처럼 여러 먹이사슬이 연결된 관계가 먹이그물이에요.';
+
+test('먹이그물 정의 한 문장만 인용해도 핵심 개념과 두 가지 발문을 제시한다',()=>{
+  const draft=sourceDraft(webQuote,3,'먹이그물로 연결하기',{allowSingle:true});
+  const {question,options,answer,hint,explanation}=draft.assessment;
+  assert.match(draft.goal,/먹이그물/);
+  assert.ok(draft.studentLanguage.length<webQuote.length && draft.studentLanguage.length<45);
+  assert.match(draft.misconceptions,/한 줄/);
+  assert.match(draft.supplementProblem,/두 먹이사슬/);
+  assert.match(draft.nextPrompt,/겹쳐/);
+  assert.doesNotMatch(JSON.stringify(draft),/화살표|먹히는|먹는 쪽|검토 필요/);
+  assert.equal(options[answer],'먹이그물');
+  assert.equal(new Set(options).size,3);
+  assert.ok(options.every(word=>webQuote.includes(word)));
+  assert.ok(question.replace('______',options[answer]).endsWith(webQuote));
+  assert.ok(!hint.includes(options[answer])&&!question.includes(options[answer]));
+  assert.equal(explanation,webQuote);
+  assert.deepEqual(draft.sources,[webQuote]);
+});
+
+test('먹이그물 정의의 띄어쓰기를 보존하고 자료에 없는 생물 이름을 보태지 않는다',()=>{
+  const definition='먹이 그물은 여러 먹이 사슬이 서로 얽힌 관계예요.';
+  const draft=editor().localSourceDraft('이번 시간에는 자료를 살펴봅니다. '+definition,1);
+  const {question,options,answer,explanation}=draft.assessment;
+  assert.equal(options[answer],'먹이 그물');
+  assert.ok(options.every(word=>definition.includes(word)));
+  assert.ok(question.replace('______',options[answer]).endsWith(definition));
+  assert.equal(explanation,definition);
+  assert.equal(draft.keySentence,definition);
+  assert.notEqual(draft.supplementProblem,draft.nextPrompt);
+  assert.doesNotMatch(JSON.stringify(draft),/화살표|수초|달팽이|물고기/);
+});
+
+test('단순 나열이나 부정문을 먹이그물 정의로 오인하지 않는다',()=>{
+  for(const sentence of ['먹이그물과 먹이사슬은 어떤 관계일까요?', '여러 먹이사슬이 연결된 관계가 먹이그물이라는 생각은 틀린 걸까요?', '먹이그물은 여러 먹이사슬이 연결된 관계가 아니에요.']){
+    const draft=sourceDraft(sentence+' 숲에서 다람쥐는 도토리를 먹고 나무는 햇빛을 받아 자라요.',3,'먹이그물로 연결하기');
+    assert.doesNotMatch(draft.goal,/먹이그물/);
+  }
+});
+
+test('AI의 근거가 정확한 먹이그물 빈칸은 유지하고 정답을 말하지 않는 개념 힌트를 붙인다',async()=>{
+  const {quotedQuiz}=await import('./lesson-draft.js');
+  const q=quotedQuiz({question:webQuote.replace('먹이그물','______'),options:['먹이그물','먹이사슬','수초'],answer:0},[webQuote]);
+  assert.equal(q.explanation,webQuote);
+  assert.equal(q.answer,0);
+  assert.match(q.hint,/여러 줄/);
+  assert.doesNotMatch(q.hint,/먹이그물/);
+});
+
+test('낱말 보기가 부족하면 원문에 있는 관계를 이용해 세 가지 설명을 비교한다',()=>{
+  const source='먹이그물이란 여러 먹이사슬이 서로 얽힌 것이에요.';
+  const draft=sourceDraft(source,3,'먹이그물로 연결하기',{allowSingle:true});
+  const {question,options,answer,hint,explanation}=draft.assessment;
+  assert.match(question,/어떤 모습/);
+  assert.equal(new Set(options).size,3);
+  assert.equal(options[answer],'여러 먹이사슬이 서로 이어져 있어요.');
+  assert.ok(!hint.includes(options[answer]));
+  assert.equal(explanation,source);
+  assert.doesNotMatch(JSON.stringify(draft),/화살표|수초|달팽이|물고기/);
+});

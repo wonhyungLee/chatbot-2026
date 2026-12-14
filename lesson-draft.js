@@ -1,3 +1,47 @@
+// 단어만 나열하거나 틀린 설명을 소개한 문장을 정의로 쓰지 않는다.
+function definesFoodWeb(sentence) {
+  if (!/먹이\s*그물/u.test(sentence) || !/먹이\s*사슬/u.test(sentence)) return false;
+  const text=sentence.replace(/\s+/gu,'');
+  if (/[?？]|아니|아닌|아닙|아닐|않|틀린|잘못|오개념|오류|못한|없는|무엇|알아보|살펴보/u.test(text)) return false;
+  const chains=/(?:여러|다양한|많은|두가지이상의|두개이상의)먹이사슬들?(?:이|끼리|을|과|로|가)?(?:서로|복잡하게|그물처럼|그물모양으로){0,2}(?:연결|얽|이어|엮)/u.exec(text);
+  if (!chains) return false;
+  const before=text.slice(0,chains.index);
+  const after=text.slice(chains.index+chains[0].length);
+  return /먹이그물(?:은|이란|이라는것은|의뜻은|이)(?:바로)?$/u.test(before) ||
+    /^.{0,18}먹이그물(?:이|로|입|예요|$|[.。!])/u.test(after);
+}
+
+function foodWebDraft(web, title, origin, lessonNumber) {
+  const correct=web.match(/먹이\s*그물/u)[0];
+  const chain=web.match(/먹이\s*사슬/u)[0];
+  const repeated=/([가-힣]{2,})\s*→.+?\1\s*→/u.test(web);
+  const common={
+    title,origin,keySentence:web,sources:[web],
+    goal:'여러 먹이사슬이 어떻게 이어져 먹이그물이 되는지 설명할 수 있어요.',
+    studentLanguage:'먹이사슬은 한 줄이야. 여러 줄이 만나면 먹이그물이 돼.',
+    misconceptions:'먹이사슬 한 줄만 보고도 먹이그물이라고 생각할 수 있어요.',
+    supplementProblem:repeated?'두 먹이사슬에 모두 나오는 생물을 찾아볼까요?':'먹이그물 속에서 한 줄만 따라가면 무엇이 될까요?',
+    nextPrompt:repeated?'같은 생물끼리 겹쳐 그리면 두 줄은 어떻게 이어질까요?':'먹이사슬 한 줄과 먹이그물은 어떻게 다를까요?'
+  };
+  const answer=(web.length+lessonNumber)%3;
+  const third=web.match(/(?:수초|달팽이|물고기|왜가리|메뚜기|개구리|애벌레|지렁이|식물|동물|생물|관계|모습|연결|그림)/u)?.[0];
+  if (third && web.replace(/\s+/gu,'').split('먹이그물').length===2) {
+    const options=[chain,third];
+    options.splice(answer,0,correct);
+    return {...common,assessment:{
+      question:'빈칸에 들어갈 말은 무엇일까요? '+web.replace(correct,'______'),
+      options,answer,hint:'여러 줄을 서로 이었을 때 어떤 모양이 될지 떠올려 봐요.',explanation:web
+    }};
+  }
+  // 인용문에 서로 다른 낱말이 충분하지 않아도 정의만으로 판단할 수 있는 세 가지 관계를 비교한다.
+  const options=['먹이사슬 한 줄만 있어요.','여러 먹이사슬이 서로 떨어져 있어요.'];
+  options.splice(answer,0,'여러 먹이사슬이 서로 이어져 있어요.');
+  return {...common,assessment:{
+    question:'먹이그물에서 먹이사슬은 어떤 모습일까요?',options,answer,
+    hint:'먹이사슬이 몇 줄인지, 그 줄들이 만나는지 살펴봐요.',explanation:web
+  }};
+}
+
 // 교사 편집기와 서버가 같은 근거와 문항을 사용한다. 서버에서는 검증된 인용문만 넘긴다.
 export function sourceDraft(source,lessonNumber,title,{allowSingle=false}={}){
   const sentences=[...new Set(source.split(/(?<=[.!?。！？])\s+|\n+/u).map(s=>s.trim()).filter(Boolean))]
@@ -5,7 +49,7 @@ export function sourceDraft(source,lessonNumber,title,{allowSingle=false}={}){
   if(sentences.length<(allowSingle?1:2))throw new Error('서로 다른 문장 두 개 이상을 붙여 주세요. 문장이 길면 마침표로 나눠 주세요.');
   const origin='원문 기반 기본 초안 · AI 미사용';
   const arrow=sentences.find(s=>!/않|아니|틀린|잘못/u.test(s)&&/화살표.{0,12}먹히는.{0,10}에서.{0,8}먹는.{0,14}(?:향해요|향한|향합니다|향함|이어져요)/u.test(s));
-  const web=sentences.find(s=>/먹이\s*그물/u.test(s)&&/먹이\s*사슬|연결|얽혀/u.test(s));
+  const web=sentences.find(definesFoodWeb);
   if(arrow){
     return {
       title,origin,keySentence:web||arrow,
@@ -22,6 +66,7 @@ export function sourceDraft(source,lessonNumber,title,{allowSingle=false}={}){
       sources:[...new Set([web,arrow].filter(Boolean))]
     };
   }
+  if(web)return foodWebDraft(web,title,origin,lessonNumber);
   // 문장에 실제로 등장한 낱말만 고른다. 보기를 채울 수 없으면 적용 가능한 초안을 만들지 않는다.
   const stop=new Set(['함께','그리고','하지만','같은','있는','하는','작은','다른','어떤','여러','서로','우리','이런','이렇게','때문','가장','매우','이용해','향해','통해','크게','해요','해당','다음','무엇','많은','먹는','먹히는']);
   const words=sentence=>[...new Set((sentence.match(/[가-힣]{2,}/gu)||[])
@@ -70,7 +115,9 @@ export function quotedQuiz(parsed, sentences) {
   if (!sentences.includes(explanation) || question.includes(correct) ||
       options.some(word => word !== correct && (sentences.includes(question.replace('______',word)) ||
         word.includes(correct) || correct.includes(word)))) return null;
-  const hint = '빈칸 앞뒤를 읽고 원문에서 같은 문장을 찾아봐요.';
+  const hint = correct==='먹이그물' && definesFoodWeb(explanation)
+    ? '여러 줄을 서로 이었을 때 어떤 모양이 될지 떠올려 봐요.'
+    : '빈칸 앞뒤를 읽고 원문에서 같은 문장을 찾아봐요.';
   const lead = '자료의 빈칸에 들어갈 낱말은 무엇일까요? ';
   if ((hint + lead).includes(correct)) return null;
   return {question: lead + question, options, answer: parsed.answer, hint, explanation};
