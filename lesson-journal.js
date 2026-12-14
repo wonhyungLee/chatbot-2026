@@ -3,12 +3,13 @@ const dayFormat = new Intl.DateTimeFormat('sv-SE', {timeZone:zone, year:'numeric
 const timeFormat = new Intl.DateTimeFormat('en-GB', {timeZone:zone, hour:'2-digit', minute:'2-digit'});
 const monthLabel = month => month.slice(0,4)+'년 '+Number(month.slice(5,7))+'월';
 const dayLabel = day => monthLabel(day)+' '+Number(day.slice(8))+'일';
+const slotLabel = row => (row.plan?.period?row.plan.period+'교시 · ':'')+(row.plan?.sequence||row.lesson)+'차시';
 const normalize = s => s.normalize('NFKC').toLowerCase().replace(/\s+/gu,'');
 
 export function indexJournal(records) {
   return records.filter(r => Number.isFinite(r.startedAt) && !isNaN(new Date(r.startedAt)))
     .map(r => ({...r, day:dayFormat.format(r.startedAt), time:timeFormat.format(r.startedAt),
-      key:normalize([r.subject,r.title].join(' '))}))
+      key:normalize([r.subject,r.title,slotLabel(r)].join(' '))}))
     .sort((a,b) => b.startedAt-a.startedAt);
 }
 
@@ -113,7 +114,7 @@ export function renderJournal(panel,{sources,initial,list,read,reuse}){
   async function openRecord(row){
     const version=++detailRequest;
     const dateName=kind()==='saved'?'저장':kind()==='demo'?'시연':'수업';
-    find('dialog small').textContent=[dateName,dayLabel(row.day)+' '+row.time,row.subject,row.lesson+'차시'].filter(Boolean).join(' · ');
+    find('dialog small').textContent=[dateName,dayLabel(row.day)+' '+row.time,row.subject,slotLabel(row),row.plan?.date&&row.plan.date!==row.day?'계획 '+dayLabel(row.plan.date):''].filter(Boolean).join(' · ');
     find('#journal-title').textContent=row.title;
     footer.hidden=true;
     body.textContent='불러오는 중…';
@@ -176,9 +177,9 @@ export function renderJournal(panel,{sources,initial,list,read,reuse}){
         const row=visible[position];
         if(period.length!==10 && row.day!==visible[position-1]?.day)results.append(element('h4',dayLabel(row.day)));
         const button=element('button',null,'journal-row');
-        button.append(element('time',row.time),element('span',row.subject||row.lesson+'차시','journal-tag'),
+        button.append(element('time',row.time),element('span',row.subject||slotLabel(row),'journal-tag'),
           element('strong',row.title));
-        if(row.subject)button.append(element('span',row.lesson+'차시','journal-slot'));
+        if(row.subject)button.append(element('span',slotLabel(row),'journal-slot'));
         button.onclick=()=>openRecord(row);
         results.append(button);
       }

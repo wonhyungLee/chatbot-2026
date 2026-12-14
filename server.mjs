@@ -1,3 +1,7 @@
+import {normalizePlan} from './plan-rules.js';
+import {localPlanStore, savePlans, removePlan} from './plan-store.mjs';
+import {workingLesson, readyToStart, planMaterial} from './plan-material.js';
+import {suggestPlans} from './solar-planner.mjs';
 import { DEFAULT_LESSONS, quizLessonFor } from './default-lessons.js';
 import { gardenTasks, gardenDay, profileState, growProfile, dressProfile } from './garden-profile.js';
 import { planLearning } from './learning.mjs';
@@ -50,7 +54,7 @@ const localState = { liveSessions: new Map(), studentPractices: new Map() };
 export const classContext = new AsyncLocalStorage();
 const state = () => classContext.getStore() || localState;
 const clientIp = req => req.clientIp || req.socket.remoteAddress || 'unknown';
-const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
+const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-planner.js','planner-data.js','plan-material.js','plan-rules.js','plan-suggestions.js','plan-editor.js','plan-editor.css','planner.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
   'garden.js','garden-profile.js','studio.css','woodland.css','insights.js','sprout-art.js','sprout-art.css','forest.svg','classroom.js','mystery.js','mystery-art.js','canopy.js']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
@@ -214,7 +218,7 @@ function getClassKey(req){return req.headers['x-class-key']||'';}
 function authorizedClass(record,req){return record&&equalHex(record.managementKeyHash,sha256(getClassKey(req)));}
 function findStudentByToken(db,token){if(typeof token!=='string'||token.length<40||token.length>80)return null;const hash=sha256(token);for(const record of Object.values(db.classes)){for(const student of record.students){if(equalHex(student.tokenHash,hash))return {record,student};}}return null;}
 function quizFor(record,lessonIndex){return record.appliedMaterials?.[lessonIndex]?.assessment||DEFAULT_LESSONS[lessonIndex].assessment;}
-function studentSafeMaterials(materials){if(!materials)return null;return materials.map(item=>({...item,assessment:{question:item.assessment.question,options:[...item.assessment.options],hint:item.assessment.hint}}));}
+function studentSafeMaterials(materials){if(!materials)return null;return materials.map(item=>({...item,...(item.plan?{plan:{sequence:item.plan.sequence,period:item.plan.period}}:{}),assessment:{question:item.assessment.question,options:[...item.assessment.options],hint:item.assessment.hint}}));}
 function statusFor(attempts) {
   if (!attempts.length) return 'not-attempted';
   if (!attempts.at(-1).correct) return 'supplement';
@@ -225,12 +229,13 @@ function mainQuizHistory(items) {
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || 0);
 }
 function historySummary({id,startedAt,lesson,material}){
-  return {id,startedAt,lesson,title:material.title,subject:material.subject||''};
+  return {id,startedAt,lesson,title:material.title,subject:material.subject||'',...(material.plan?{plan:material.plan}:{})};
 }
 
 // Same contract as the PostgreSQL archive, backed by the private local class file.
 function localArchive(record){
   return {
+    ...localPlanStore(record),
     add(entry){(record.lessonHistory??=[]).unshift(entry);},
     list(){return (record.lessonHistory||[]).map(historySummary);},
     detail(id){return record.lessonHistory?.find(entry=>entry.id===id);},
@@ -246,7 +251,7 @@ function localArchive(record){
 function quizKey(material,lesson){
   const {question,options,answer}=material.assessment;
   // Feedback or formatting edits alone should not invalidate existing grades.
-  return sha256(JSON.stringify([lesson,material.subject||'',material.title,question,options,answer]));
+  return sha256(JSON.stringify([lesson,material.subject||'',material.title,question,options,answer,...(material.plan?[material.plan.id]:[])]));
 }
 
 // A public revision must never be a guessable hash of the correct option.
@@ -374,6 +379,92 @@ function guardCategory(text){const source=String(text||'').normalize('NFKC').rep
   return null;
 }
 async function countLiveGuard(token,category){if(!category||!token)return;const db=await getClassDb();const found=findStudentByToken(db,token);if(!found)return;const live=liveSessionFor(found.record.classId);const state=live?.participants?.[String(found.student.number)];if(state?.joined&&state.shared)state.guardCounts[category]=Math.min(99,(state.guardCounts[category]||0)+1);}
+const unsafePlanText=text=>hasPersonalInfo(text)||hasOverrideAttempt(text)||guardCategory(text)==='injection';
+function plannerFailure(res,error){
+  if([400,404,409].includes(error.status))return json(res,error.status,{error:error.message});
+  throw error;
+}
+
+// The provider only sees selected teaching context. No keys, student records,
+// DB connection or write operations are available to it.
+async function propose(req,res,input,plans,history){
+  if(!limited(clientIp(req),'plan-suggest',8))return json(res,429,{error:'잠시 뒤 다시 계획해 주세요.'});
+  if(!input||typeof input!=='object'||Array.isArray(input)||unsafePlanText(String(input.topic||'')))
+    return json(res,400,{error:'개인 정보나 수업과 무관한 지시를 빼 주세요.'});
+  const canUseSolar=solarInFlight<MAX_SOLAR_IN_FLIGHT;
+  if(canUseSolar)solarInFlight++;
+  try{
+    const reply=await suggestPlans(input,{plans,history,apiKey:process.env.UPSTAGE_API_KEY,
+      model:MODEL,endpoint:UPSTAGE_URL,canUseSolar,unsafe:unsafePlanText});
+    return json(res,200,reply);
+  }catch(error){
+    if([400,404,409].includes(error.status))return plannerFailure(res,error);
+    return json(res,503,{error:'계획을 만들지 못했어요. 주제를 확인하고 다시 시도해 주세요.'});
+  }finally{if(canUseSolar)solarInFlight--;}
+}
+
+async function demoProposal(req,res){
+  let data;
+  try{data=await readJsonBody(req,90_000);}catch{return json(res,400,{error:'계획할 내용을 줄여 주세요.'});}
+  // This public demo has no access to any class. Only the demo client supplies
+  // its own schedule; ignore unknown properties and student data.
+  const plans=Array.isArray(data?.plans)?data.plans.slice(0,500).map(row=>({
+    id:row?.id,revision:row?.revision,date:row?.date,period:row?.period,subject:row?.subject,
+    sequence:row?.sequence,title:row?.title
+  })):[];
+  return propose(req,res,data?.input,plans,[]);
+}
+
+async function plannerApi(req,res,subpath,record,archive){
+  if(req.method==='GET'&&subpath==='plans'){
+    return json(res,200,{plans:await archive.planList(),materialsAppliedAt:record.materialsAppliedAt??null,
+      active:Boolean(liveSessionFor(record.classId)),hasPlanLayer:Boolean(record.planBase)});
+  }
+  let body;
+  try{body=await readJsonBody(req,100_000);}catch{return json(res,400,{error:'수업 계획의 크기와 형식을 확인해 주세요.'});}
+  if(!body||typeof body!=='object'||Array.isArray(body))return json(res,400,{error:'수업 계획을 확인해 주세요.'});
+  if(req.method==='POST'&&subpath==='plans/suggest'){
+    // Release the PostgreSQL class lock before a potentially slow model call.
+    const plans=await archive.planList({indexOnly:true}),history=await archive.list();
+    const work=()=>propose(req,res,body,plans,history);
+    if(req.deferPlan){req.deferPlan(work);return;}
+    return work();
+  }
+  if(req.method==='POST'&&subpath==='plans/restore'){
+    if(!record.planBase||liveSessionFor(record.classId)||body.materialsAppliedAt!==record.materialsAppliedAt)
+      return json(res,409,{error:'수업을 종료하고 계획을 새로 불러와 주세요.'});
+    const materials=record.appliedMaterials.slice();
+    materials[workingLesson-1]=record.planBase.material;
+    await replaceMaterials(record,materials,archive);
+    record.today=record.planBase.today;
+    for(const student of record.students)student.assignedToday=record.today;
+    if(!record.planBase.applied)record.appliedMaterials=null;
+    delete record.planBase;
+    await persistClassDb();
+    return json(res,200,{today:record.today,materialsAppliedAt:record.materialsAppliedAt});
+  }
+  if(req.method==='POST'&&subpath==='plans'){
+    let plans;
+    try{
+      const rows=Array.isArray(body.plans)?body.plans.map(normalizePlan):[];
+      for(const {title,goal,keySentence,firstActivity,activity,assessment} of rows){
+        if(unsafePlanText(JSON.stringify([title,goal,keySentence,firstActivity,activity,assessment])))
+          return json(res,400,{error:'개인 정보나 수업과 무관한 지시를 빼 주세요.'});
+      }
+      plans=await savePlans(archive,rows);
+    }catch(error){return plannerFailure(res,error);}
+    await persistClassDb();
+    return json(res,200,{plans});
+  }
+  const match=subpath.match(/^plans\/([\w-]{20,40})$/);
+  if(req.method==='DELETE'&&match){
+    try{await removePlan(archive,match[1],body.revision);}catch(error){return plannerFailure(res,error);}
+    await persistClassDb();
+    return json(res,200,{removed:true});
+  }
+  return json(res,404,{error:'수업 계획을 찾지 못했어요.'});
+}
+
 async function classApi(req,res,url){
   const ip=clientIp(req);
   const {liveSessions, studentPractices}=state();
@@ -392,6 +483,7 @@ async function classApi(req,res,url){
     const [,classId,subpath='']=classMatch;if(!safeClassId(classId))return json(res,404,{error:'학급을 찾지 못했어요.'});
     const db=await getClassDb();const record=db.classes[classId];if(!authorizedClass(record,req))return json(res,403,{error:'학급 관리 권한을 확인할 수 없어요.'});
     const archive=db.archive||localArchive(record);
+    if(subpath==='plans'||subpath.startsWith('plans/'))return plannerApi(req,res,subpath,record,archive);
     if(req.method==='GET'&&subpath==='history'){
       return json(res,200,{history:await archive.list()});
     }
@@ -416,16 +508,33 @@ async function classApi(req,res,url){
     if(req.method==='POST'&&subpath==='live/start'){
       if(!limited(ip,'live-start',12))return json(res,429,{error:'잠시 후 수업을 시작해 주세요.'});
       let body;try{body=await readJsonBody(req,1024);}catch{return json(res,400,{error:'수업 시작 요청을 확인해 주세요.'});}
-      if(body.lesson!==record.today)return json(res,409,{error:'실제 오늘 차시와 같은 차시만 시작할 수 있어요.'});
+      const planned=body&&Object.hasOwn(body,'planId');
+      if(!planned&&body?.lesson!==record.today)return json(res,409,{error:'실제 오늘 차시와 같은 차시만 시작할 수 있어요.'});
+      if(planned&&!Object.hasOwn(body,'materialsAppliedAt'))return json(res,409,{error:'계획을 새로 불러와 주세요.'});
       if(Object.hasOwn(body,'materialsAppliedAt')&&body.materialsAppliedAt!==(record.materialsAppliedAt??null))
         return json(res,409,{error:'수업 자료가 바뀌었어요. 새로고침 후 시작해 주세요.'});
       if(liveSessionFor(classId))return json(res,409,{error:'이미 진행 중인 수업이 있어요.'});
+      let plan;
+      if(planned){
+        plan=safeClassId(body.planId)&&await archive.planById(body.planId);
+        if(!plan)return json(res,404,{error:'수업 계획을 찾지 못했어요.'});
+        if(plan.revision!==body.planRevision)return json(res,409,{error:'계획이 바뀌었어요. 새로 불러와 주세요.'});
+        if(!readyToStart(plan))return json(res,409,{error:'목표·핵심 문장·활동·퀴즈를 준비해 주세요.'});
+        // The temporary class view never overwrites the original fifth lesson.
+        const materials=(record.appliedMaterials||DEFAULT_LESSONS).slice();
+        record.planBase??={today:record.today,material:materials[workingLesson-1],applied:Boolean(record.appliedMaterials)};
+        materials[workingLesson-1]=planMaterial(plan);
+        await replaceMaterials(record,materials,archive);
+        record.today=workingLesson;
+        for(const student of record.students)student.assignedToday=record.today;
+      }
       const now=Date.now();const live={id:randomBytes(18).toString('base64url'),lesson:record.today,startedAt:now,expiresAt:now+60*60_000,participants:{}};
       liveSessions.set(classId,live);
       // Save at start, including unattended auto-expiry. Never copy participants,
       // credentials, tracking data or another slot into a lesson snapshot.
       const material=structuredClone((record.appliedMaterials||DEFAULT_LESSONS)[live.lesson-1]);
       try{
+        if(plan)await archive.planSave([{...plan,lastStartedAt:now}]);
         await archive.add({id:live.id,startedAt:now,lesson:live.lesson,material});
         await persistClassDb();
       }catch(error){
@@ -462,6 +571,7 @@ async function classApi(req,res,url){
       catch(error){return json(res,error.message==='BODY_TOO_LARGE'?413:400,{error:error.message||'자료를 적용하지 못했어요.'});}
       if(liveSessionFor(classId))return json(res,409,{error:'수업을 종료한 뒤 자료를 적용해 주세요.'});
       await replaceMaterials(record,materials,archive);
+      delete record.planBase;
       await persistClassDb();
       return json(res,200,{applied:true,at:record.materialsAppliedAt});
     }
@@ -1037,6 +1147,7 @@ async function learningInsight(req,res){
 export async function handleRequest(req, res) {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, { solarConfigured: Boolean(process.env.UPSTAGE_API_KEY), model: MODEL });
+  if(req.method==='POST'&&url.pathname==='/api/plan-suggest')return demoProposal(req,res);
   if(req.method==='POST'&&url.pathname==='/api/learning-insight')return learningInsight(req,res);
   if(req.method==='POST'&&url.pathname==='/api/lesson-draft'){try{return await generateLessonDraft(req,res);}catch{return json(res,500,{error:'AI 초안을 만들지 못했어요. 원문을 확인하고 다시 시도해 주세요.'});}}
   if (url.pathname.startsWith('/api/classes') || url.pathname.startsWith('/api/student/')) {

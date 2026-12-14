@@ -51,6 +51,22 @@ async function init() {
       material jsonb NOT NULL,
       PRIMARY KEY (class_id, session_id)
     )`);
+    // Future plans stay out of live student polling. Defer the two timetable
+    // constraints until commit so a teacher can swap periods in one request.
+    await client.query(`CREATE TABLE IF NOT EXISTS choroki_plans (
+      class_id text NOT NULL REFERENCES choroki_classes(class_id) ON DELETE CASCADE,
+      plan_id text NOT NULL,
+      data jsonb NOT NULL,
+      school_day text GENERATED ALWAYS AS (NULLIF(data->>'date','')) STORED,
+      period smallint GENERATED ALWAYS AS ((data->>'period')::smallint) STORED,
+      subject text GENERATED ALWAYS AS (data->>'subject') STORED NOT NULL,
+      sequence_no smallint GENERATED ALWAYS AS ((data->>'sequence')::smallint) STORED NOT NULL,
+      PRIMARY KEY (class_id, plan_id),
+      UNIQUE (class_id, school_day, period) DEFERRABLE INITIALLY DEFERRED,
+      UNIQUE (class_id, subject, sequence_no) DEFERRABLE INITIALLY DEFERRED,
+      CHECK ((school_day IS NULL) = (period IS NULL)),
+      CHECK (period BETWEEN 1 AND 12 AND sequence_no BETWEEN 1 AND 9999)
+    )`);
     // Keep the existing anonymous scores separate from the teaching material.
     await client.query(`CREATE TABLE IF NOT EXISTS choroki_saved_quizzes (
       class_id text NOT NULL REFERENCES choroki_classes(class_id) ON DELETE CASCADE,
@@ -79,16 +95,44 @@ function classArchive(client, classId) {
     },
     async list() {
       const result = await client.query(`SELECT session_id AS id, started_at AS "startedAt",
-        lesson, material->>'title' AS title, COALESCE(material->>'subject', '') AS subject
+        lesson, material->>'title' AS title, COALESCE(material->>'subject', '') AS subject,
+        material->'plan' AS plan
         FROM choroki_lesson_history WHERE class_id = $1
         ORDER BY started_at DESC, sequence_no DESC`, [classId]);
-      return result.rows.map(row => ({ ...row, startedAt: Number(row.startedAt) }));
+      return result.rows.map(({plan,...row}) => ({
+        ...row, startedAt: Number(row.startedAt), ...(plan ? {plan} : {})
+      }));
     },
     async detail(id) {
       const { rows: [row] } = await client.query(`SELECT session_id AS id, started_at AS "startedAt",
         lesson, material FROM choroki_lesson_history WHERE class_id = $1 AND session_id = $2`,
         [classId, id]);
       return row && { ...row, startedAt: Number(row.startedAt) };
+    },
+    async planList({indexOnly=false}={}) {
+      // Conflicts only need metadata. Avoid fetching every quiz on each save.
+      const { rows } = await client.query(`SELECT CASE WHEN $2::boolean THEN jsonb_build_object(
+        'id', plan_id, 'date', COALESCE(school_day, ''), 'period', period,
+        'subject', subject, 'title', data->>'title',
+        'sequence', sequence_no, 'revision', data->'revision', 'lastStartedAt', data->'lastStartedAt'
+      ) ELSE data END AS plan
+        FROM choroki_plans WHERE class_id = $1
+        ORDER BY school_day NULLS LAST, period, subject, sequence_no`, [classId, indexOnly]);
+      return rows.map(row => row.plan);
+    },
+    async planById(id) {
+      const { rows } = await client.query(
+        'SELECT data FROM choroki_plans WHERE class_id = $1 AND plan_id = $2', [classId, id]);
+      return rows[0]?.data;
+    },
+    async planSave(plans) {
+      await client.query(`INSERT INTO choroki_plans (class_id, plan_id, data)
+        SELECT $1, item->>'id', item FROM jsonb_array_elements($2::jsonb) AS batch(item)
+        ON CONFLICT (class_id, plan_id) DO UPDATE SET data = EXCLUDED.data`,
+        [classId, JSON.stringify(plans)]);
+    },
+    async planDelete(id) {
+      await client.query('DELETE FROM choroki_plans WHERE class_id = $1 AND plan_id = $2', [classId, id]);
     },
     async saveScores(key, scores) {
       await client.query(`INSERT INTO choroki_saved_quizzes (class_id, quiz_key, scores)

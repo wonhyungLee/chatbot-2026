@@ -76,7 +76,7 @@ async function withJournal(access, work) {
 export function makeSnapshot(scope, material, lesson, startedAt=Date.now()){
   if(!['demo','saved'].includes(scope))throw new Error('기록 종류를 확인해 주세요.');
   const id=crypto.randomUUID();
-  return {id,scope,startedAt,lesson,title:material.title,subject:material.subject||'',material:structuredClone(material)};
+  return {id,scope,startedAt,lesson,...(material.plan?{plan:structuredClone(material.plan)}:{}),title:material.title,subject:material.subject||'',material:structuredClone(material)};
 }
 export function recordLocal(scope, material, lesson){
   const {material:copy,...row}=makeSnapshot(scope,material,lesson);

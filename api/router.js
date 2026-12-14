@@ -94,8 +94,11 @@ export default async function router(req, res) {
       writeHead(status, headers) { this.status = status; this.headers = headers; },
       end(data) { this.data = data; }
     };
+    let proposal;
+    request.deferPlan=work=>{proposal=work;};
     const afterCommit = await withClassTransaction(scope, db => runWithClass(db, request, reply));
     afterCommit();
+    if(proposal)await proposal();
     res.writeHead(reply.status, reply.headers);
     res.end(reply.data);
   } catch (error) {
