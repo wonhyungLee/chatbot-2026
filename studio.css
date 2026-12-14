@@ -107,7 +107,7 @@ body:not(.demo-student-window):has(#studentView:not(.hidden)){background:linear-
 #teacherPanel .classroom-controls-row>label{width:auto;min-width:0;gap:5px;flex:1 1 148px;display:grid;align-self:center;max-width:none}
 #teacherPanel .classroom-controls-row .classroom-lesson-picker{flex:1.4 1 214px}
 #teacherPanel .classroom-controls-row label span{color:#5b716c;font-size:12px;font-weight:650}
-#teacherPanel .classroom-controls-row select,#teacherPanel #rosterOrder,#rosterSearch{
+#teacherPanel .classroom-controls-row select,#teacherPanel #rosterOrder,#teacherPanel #splitQuizFilter,#rosterSearch{
   min-width:0;min-height:38px;max-width:100%;height:38px;line-height:1.4;border-radius:11px;
   border:1px solid #dfe7e5;background-color:#f7f9f9;color:#243e38;padding:6px 9px;box-shadow:none;font-size:14px;font-weight:600
 }
@@ -185,7 +185,9 @@ body:not(.demo-student-window):has(#studentView:not(.hidden)){background:linear-
 #teacherPanel .is-split-demo .roster-toolbar>div:first-child{gap:6px}
 #teacherPanel .is-split-demo .roster-toolbar h3{font-size:16px}
 #teacherPanel .is-split-demo .roster-toolbar button{padding:6px 8px;font-size:12px;min-height:32px}
-#teacherPanel .is-split-demo #rosterSearch,#teacherPanel .is-split-demo #rosterOrder{font-size:12px;min-height:33px;height:33px}
+#teacherPanel #splitQuizFilter{display:none}
+#teacherPanel .is-split-demo #splitQuizFilter{display:block;width:auto;max-width:100%;background-color:white}
+#teacherPanel .is-split-demo #splitQuizFilter,#teacherPanel .is-split-demo #rosterSearch,#teacherPanel .is-split-demo #rosterOrder{font-size:12px;min-height:33px;height:33px}
 #teacherPanel .is-split-demo .roster-search{flex:1 1 110px}
 #teacherPanel .is-split-demo .roster-table td{padding-block:7px}
 #teacherPanel .is-split-demo .row-actions button{min-height:32px;font-size:12px}

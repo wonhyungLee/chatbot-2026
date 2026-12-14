@@ -102,3 +102,21 @@ test('정답 뒤 오답을 선택하면 최신 결과는 보충 대상이고 연
   assert.equal(result.latestChoice,1);
   assert.equal(result.n,2);
 });
+
+test('보충 확인은 차시별 추천에서만 빼고 퀴즈 결과와 도움 요청은 보존한다',()=>{
+  const students=Array.from({length:30},(_,i)=>({
+    id:i+1,help:i===29?'unsure':'',reviewedLessons:i>=24?[2]:[],
+    attempts:[{lesson:2,correct:i<20},{lesson:3,correct:i!==29}]
+  }));
+  const report=()=>summarize({lessons,students,selected:2});
+  const result=report();
+  assert.deepEqual(result.focus.counts,[20,0,10,0]);
+  assert.deepEqual(result.focus.needs.map(r=>r.student.id),[21,22,23,24]);
+  assert.deepEqual(result.results[2].needs.map(r=>r.student.id),[30]);
+  assert.deepEqual(result.help.map(s=>s.id),[30]);
+  students[29].reviewedLessons=[];
+  assert.equal(report().focus.needs.length,5);
+  students[29].attempts.push({lesson:2,correct:true});
+  assert.equal(report().focus.improved,1);
+  assert.equal(report().focus.needs.length,4);
+});

@@ -173,6 +173,14 @@ test('진행 중인 학급의 차시를 보호하고 수업 변경 전 퀴즈 �
     assert.deepEqual(await history(),[]);
     assert.equal((await submit(current.quizLesson)).status,200);
     assert.deepEqual((await history()).map(attempt=>attempt.lesson),[3]);
+    const review=followup=>send(path+'/students/1/followup',{lesson:3,followup},key,'PATCH');
+    const roster=async n=>(await fetch(base+path+'/roster?lesson='+n,{headers:{'x-class-key':key}}).then(r=>r.json())).students[0];
+    assert.equal((await review(true)).status,200);
+    assert.deepEqual((await roster(2)).reviewedLessons,[3]);
+    assert.equal((await roster(2)).followup,false);
+    assert.equal((await roster(3)).followup,true);
+    assert.equal((await review(false)).status,200);
+    assert.deepEqual((await roster(2)).reviewedLessons,[]);
   }finally{
     await new Promise(resolve=>server.close(resolve));
     setClassStorePathForTests(null);

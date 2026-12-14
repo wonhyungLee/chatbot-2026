@@ -2,7 +2,7 @@ import { lessonMysteries, readGuess, questionDrafts } from './mystery.js';
 import { mysteryArt } from './mystery-art.js';
 import { renderCanopy } from './canopy.js';
 import { makeGarden } from './garden.js';
-import { matchesQuiz, searchStudent, sortStudents, reviewRows, filterBar } from './classroom.js';
+import { matchesQuiz, searchStudent, sortStudents, reviewRows, quizChoices, filterBar } from './classroom.js';
 import { sourceDraft } from './lesson-draft.js';
 import { coachingSignal, coachingPlan, withoutSelfLabel } from './coaching.js';
 
@@ -1041,7 +1041,16 @@ function startClassPolling(){stopClassPolling();if(activeClassRef==='demo'||docu
 function stopClassPolling(){if(classPollTimer){clearInterval(classPollTimer);classPollTimer=null;}}
 function selectedRosterLesson(){return Number(document.querySelector('#classroomLesson')?.value||classroomLessonFilter);}
 function chartLessons(){const source=classroomRoster?.materials||lessons;return source.map((lesson,index)=>({id:index+1,title:lesson.title,prompt:lesson.nextPrompt||teacherPrompt(index+1,lesson),hint:lesson.assessment?.hint||'',assessment:lesson.assessment}));}
-function chartStudents(){return (classroomRoster?.students||[]).map(row=>{const live=activeClassRef==='demo'?demoLiveState(row.number):row.live||{};const helpStatus=typeof live.help==='string'?live.help:live.help?.status;const helpReason=live.helpReason||live.help?.reason;return {id:row.number,name:(activeClassRef==='demo'?demoAliases[row.number]:activeClassEntry()?.aliases?.[String(row.number)])||row.alias||`학생 ${String(row.number).padStart(2,'0')}`,help:helpStatus==='requested'?(helpReason==='confused'?'unsure':'help'):helpStatus==='completed'?'ok':'',attempts:(row.history||row.attempts||[]).filter(attempt=>!attempt.practice&&!attempt.diagnostic).map(attempt=>({lesson:attempt.lesson,choiceIndex:attempt.choiceIndex,correct:attempt.correct,at:attempt.at}))};});}
+function chartStudent(row){
+  const demo=activeClassRef==='demo';
+  const live=liveInfoForRow(row,demo);
+  const active=demo?demoLiveActive:classroomRoster?.live?.active;
+  const help=!active?'':live.help==='requested'?(live.helpReason==='confused'?'unsure':'help'):live.help==='completed'?'ok':'';
+  return {id:row.number,name:(demo?demoAliases[row.number]:activeClassEntry()?.aliases?.[String(row.number)])||row.alias||`학생 ${String(row.number).padStart(2,'0')}`,help,reviewedLessons:row.reviewedLessons,
+    attempts:(row.history||row.attempts||[]).filter(a=>!a.practice&&!a.diagnostic)
+      .map(({lesson,choiceIndex,correct,at})=>({lesson,choiceIndex,correct,at}))};
+}
+function chartStudents(){return (classroomRoster?.students||[]).map(chartStudent);}
 function renderClassAnalytics(){const panel=document.querySelector('#classAnalyticsPanel');if(!panel||panel.classList.contains('hidden')||!window.GreenCharts||!classroomRoster)return;window.GreenCharts.renderClass(panel,{lessons:chartLessons(),students:chartStudents(),selected:selectedRosterLesson(),onSelect:lesson=>{const select=document.querySelector('#classroomLesson');if(select){select.value=String(lesson);select.dispatchEvent(new Event('change'));}},onStudent:number=>openStudentDetail(Number(number)),onClose:()=>{panel.classList.add('hidden');const toggle=document.querySelector('#toggleClassAnalytics');if(toggle){toggle.textContent='학급 분석';toggle.setAttribute('aria-expanded','false');}document.querySelector('#classroomRoster')?.scrollIntoView({block:'nearest'});}});}
 const DEMO_ALIASES={1:'솔방울',2:'민들레',3:'초록잎',4:'구름',5:'도토리',6:'새싹'};
 const demoAttemptBase=Date.now();
@@ -1068,7 +1077,8 @@ function restoreDemoAttempts(number, records) {
 function demoRows(lessonNumber){
   return Object.keys(DEMO_ALIASES).map(numberText=>{
     const number=Number(numberText);const history=mainQuizHistory(DEMO_ATTEMPTS[number]||[]).map(attempt=>({...attempt}));const attempts=history.filter(record=>record.lesson===lessonNumber);const status=statusFor(attempts);const followup=attempts.length>0&&status==='supplement'&&Boolean(demoFollowups[`${number}:${lessonNumber}`]);
-    return {number,alias:DEMO_ALIASES[number],history,attempts:history,followup,attemptCount:attempts.length,status,latest:attempts.at(-1)||null};
+    const reviewedLessons=lessons.map((_,i)=>i+1).filter(n=>demoFollowups[number+':'+n]);
+    return {number,alias:DEMO_ALIASES[number],reviewedLessons,history,attempts:history,followup,attemptCount:attempts.length,status,latest:attempts.at(-1)||null};
   });
 }
 const demoFollowups={};
@@ -1082,7 +1092,7 @@ async function classRequest(entry,path,options={}){
   const response=await fetch(`/api/classes/${encodeURIComponent(entry.id)}${path}`,{...options,headers:{...(options.headers||{}),'content-type':'application/json','x-class-key':entry.managementKey}});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'학급 정보를 불러오지 못했어요.');return data;
 }
-let rosterRequest=0, rosterSort='priority', visibleStudents=[], detailList=[], reviewTour=false;
+let rosterRequest=0, rosterSort='priority', visibleStudents=[], visibleReviews=[], detailList=[], reviewTour=false;
 function flashChange(node){
   if(!node || window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   node.animate?.([{transform:'scale(.98)',opacity:.74},{transform:'scale(1.015)',opacity:1,offset:.57},{transform:'scale(1)'}],
@@ -1090,8 +1100,14 @@ function flashChange(node){
 }
 function renderSummary(rows){
   const host=document.querySelector('#classroomSummary');if(!host)return;
-  const html=filterBar(rows,classroomStatusFilter);
+  const options=quizChoices(rows,classroomStatusFilter);
+  const html=filterBar(rows,classroomStatusFilter,options);
   if(host._markup===html)return;
+  const compact=document.querySelector('#splitQuizFilter');
+  if(compact){
+    compact.replaceChildren(...options.map(({key,label,count})=>new Option(
+      (key==='all'?'퀴즈 전체':label)+' · '+count,key,false,key===classroomStatusFilter)));
+  }
   const prior=new Map([...host.children].map(b=>[b.dataset.statusFilter,b.querySelector('span').textContent]));
   const focus=host.contains(document.activeElement)?document.activeElement.dataset.statusFilter:null;
   host.innerHTML=html;host._markup=html;
@@ -1131,13 +1147,17 @@ async function toggleStudentFollowup(number){
     if(ref!==activeClassRef||lesson!==selectedRosterLesson()||currentTeacherPanel!=='classroom')return;
     if(entry){
       const current=classroomRoster?.students.find(r=>r.number===number);
-      if(current)current.followup=next;
+      if(current){
+        current.followup=next;
+        current.reviewedLessons=(current.reviewedLessons||[]).filter(n=>n!==lesson);
+        if(next)current.reviewedLessons.push(lesson);
+      }
       rosterRequest++;
     }else classroomRoster.students=demoRows(lesson);
     renderClassroomList();
     if(fromDetail&&dialog.open&&selectedClassStudent===number){
       if(reviewTour&&next){
-        const remaining=reviewRows(classroomRoster.students);
+        const remaining=visibleReviews;
         const others=detailList.filter(n=>remaining.includes(n));
         if(others.length){detailList=others;openStudentDetail(others[0],true);}
         else{dialog.close();showToast('보충 확인을 마쳤어요.');}
@@ -1145,7 +1165,40 @@ async function toggleStudentFollowup(number){
     }else if(!dialog.open)showToast(number+'번 · '+(next?'보충 확인 완료':'보충 확인 해제'));
   }catch(error){showToast(error.message);}finally{followupPending.delete(key);}
 }
-function openStudentDetail(number,navigate=false){
+// Polling can change the open student's result or help request. Leave the
+// dialog alone for unrelated updates and while the teacher edits an alias.
+function detailSnapshot(row){
+  const {help,attempts,reviewedLessons}=chartStudent(row);
+  return JSON.stringify([help,attempts,reviewedLessons,row.status,row.followup]);
+}
+function syncOpenDetail(){
+  const dialog=document.querySelector('#classStudentDialog');
+  if(!dialog?.open||document.activeElement?.id==='detailAlias')return;
+  const number=selectedClassStudent;
+  if(followupPending.has([activeClassRef,selectedRosterLesson(),number].join('-')))return;
+  const row=classroomRoster.students.find(r=>r.number===number);
+  if(!row){dialog.close();return;}
+  const remaining=reviewTour?detailList.filter(n=>visibleReviews.includes(n)):detailList;
+  if(remaining.length===detailList.length&&dialog._snapshot===detailSnapshot(row))return;
+  detailList=remaining;
+  if(reviewTour&&!remaining.includes(number)){
+    if(remaining.length)openStudentDetail(remaining[0],true);
+    else{dialog.close();showToast('목록에 남은 보충 확인이 없어요.');}
+    return;
+  }
+  const detail=document.querySelector('#studentDetailContent');
+  const top=detail.scrollTop,outer=dialog.scrollTop;
+  const active=document.activeElement;
+  const target=['[data-page="-1"]','[data-page="1"]','.detail-help button','[data-open-materials]','.followup-action']
+    .find(selector=>active?.matches(selector));
+  openStudentDetail(number,true,true);
+  detail.scrollTop=top;dialog.scrollTop=outer;
+  if(target){
+    const next=dialog.querySelector(target+':enabled')||dialog.querySelector('[data-close-dialog]');
+    next?.focus({preventScroll:true});
+  }
+}
+function openStudentDetail(number,navigate=false,refresh=false){
   if(!navigate){reviewTour=false;detailList=visibleStudents.includes(number)?visibleStudents:[number];}
   const pager=document.querySelector('#detailPaging');
   const i=detailList.indexOf(number);
@@ -1159,15 +1212,17 @@ function openStudentDetail(number,navigate=false){
   document.querySelector('#studentDetailEyebrow').textContent=`${entry?entry.label:'시연용 예시'} · 교사 참고용`;document.querySelector('#studentDetailTitle').textContent=`${String(number).padStart(2,'0')} ${visibleName}`;
   const prompt=teacherPrompt(lessonNumber,selectedLesson);
   const historyRows=materials.map((lesson,index)=>{
-    const lessonNumberForRow=index+1;const records=history.filter(attempt=>attempt.lesson===lessonNumberForRow);const status=rosterStatusFor(history,lessonNumberForRow);const followup=lessonNumberForRow===lessonNumber?row.followup:!entry&&status==='supplement'&&Boolean(demoFollowups[`${number}:${lessonNumberForRow}`]);const result=classStatusInfo(status,followup);
+    const lessonNumberForRow=index+1;const records=history.filter(attempt=>attempt.lesson===lessonNumberForRow);const status=rosterStatusFor(history,lessonNumberForRow);const followup=lessonNumberForRow===lessonNumber?row.followup:row.reviewedLessons?.includes(lessonNumberForRow);const result=classStatusInfo(status,followup);
     return `<article class="history-row"><div><strong>${lessonNumberForRow}차시 · ${escapeHTML(lesson.title)}</strong><p>${escapeHTML(lesson.assessment.question)}</p>${records.length?records.map((attempt,i)=>`<small>${i+1}회째 · ${escapeHTML(lesson.assessment.options[attempt.choiceIndex]||'보기')} · ${attempt.correct?'정답':'오답'} · ${fmtRecent(attempt.at)}</small>`).join(''):'<small>미응시</small>'}</div><span class="status-pill ${result.className}">${result.label}</span></article>`;
   }).join('');
    document.querySelector('#studentDetailContent').innerHTML=`<div id="studentLearningChart" class="student-learning-chart"></div><section class="detail-focus"><div class="detail-current-head"><span class="status-pill ${currentInfo.className}">${currentInfo.label}</span><strong>${lessonNumber}차시 · ${escapeHTML(selectedLesson.title)}</strong></div><div class="detail-question-answer"><p><b>문항</b>${escapeHTML(selectedLesson.assessment.question)}</p><p><b>${latest?'학생 답':'응답 상태'}</b>${answerLine}</p></div>${row.status==='supplement'?`<p class="detail-hint"><b>힌트</b>${escapeHTML(selectedLesson.assessment.hint)}</p>`:''}<p class="detail-prompt"><b>물어볼 말</b>${escapeHTML(prompt)}</p><div class="detail-actions"><button type="button" class="row-action" data-open-materials="${lessonNumber}">이 차시 자료 보기</button>${canFollowup?`<button class="row-action followup-action" type="button" data-toggle-followup="${number}">${row.followup?'보충 확인 취소':reviewTour&&detailList.length>1?'확인 후 다음 학생':'보충 확인 완료'}</button>`:''}</div><label class="detail-alias-edit">기기 별칭 (선택)<input id="detailAlias" maxlength="16" placeholder="예: 솔방울" value="${escapeHTML(alias)}"/></label><p class="detail-privacy-note">별칭은 이 교사 기기에만 저장돼요.</p></section><h3 class="history-title">1~5차시 기록</h3><div class="student-history">${historyRows}</div>`;
-    if(window.GreenCharts){const chartStudent={id:number,name:visibleName,help:row.live?.help==='requested'?(row.live.helpReason==='confused'?'unsure':'help'):row.live?.help==='completed'?'ok':'',attempts:history.filter(attempt=>!attempt.practice&&!attempt.diagnostic)};window.GreenCharts.renderStudent(document.querySelector('#studentLearningChart'),{lessons:materials.map((item,index)=>({id:index+1,title:item.title})),student:chartStudent,selected:lessonNumber});}
+  if(window.GreenCharts)window.GreenCharts.renderStudent(document.querySelector('#studentLearningChart'),{
+    lessons:materials.map((item,index)=>({id:index+1,title:item.title})),student:chartStudent(row),selected:lessonNumber});
   document.querySelector('#studentDetailContent').querySelector('[data-toggle-followup]')?.addEventListener('click',()=>toggleStudentFollowup(number));
   document.querySelector('#studentDetailContent').querySelector('[data-open-materials]')?.addEventListener('click',()=>{currentTeacherLesson=lessonNumber-1;teacherEditTab='core';currentTeacherPanel='materials';document.querySelector('#classStudentDialog').close();renderTeacherPanel();});
   document.querySelector('#detailAlias').addEventListener('change',event=>{const value=event.target.value.trim();if(hasPersonalInfo(value)){event.target.value=alias;showToast('실명·연락처 대신 기기에서만 알아볼 별칭을 적어 주세요.');return;}if(entry){entry.aliases||={};if(value)entry.aliases[String(number)]=value;else delete entry.aliases[String(number)];saveClassEntries();}else demoAliases[String(number)]=value;document.querySelector('#studentDetailTitle').textContent=`${String(number).padStart(2,'0')} ${value||`학생 ${String(number).padStart(2,'0')}`}`;renderClassroomList();});
   const dialog=document.querySelector('#classStudentDialog');
+  dialog._snapshot=detailSnapshot(row);
   const detail=document.querySelector('#studentDetailContent');
   const focus=detail.querySelector('.detail-focus');
   detail.prepend(focus);detail.scrollTop=0;
@@ -1177,16 +1232,13 @@ function openStudentDetail(number,navigate=false){
     notice.textContent=live.helpReason==='confused'?'조금 헷갈려요':'선생님 도움이 필요해요';
     const done=document.createElement('button');done.type='button';done.className='row-action';
     done.textContent='도움 완료';
-    done.onclick=async()=>{
-      await completeStudentHelp(number,done);
-      if(!notice.isConnected || !classroomRoster)return;
-      const updated=classroomRoster.students.find(s=>s.number===number);
-      if(updated&&liveInfoForRow(updated,!entry).help==='completed'){
-        notice.textContent='✓ 도움 완료';notice.classList.add('resolved');flashChange(notice);
-      }
-    };
+    done.onclick=()=>completeStudentHelp(number,done);
     notice.append(done);focus.prepend(notice);
+  }else if((entry?classroomRoster.live?.active:demoLiveActive)&&live.help==='completed'){
+    const notice=document.createElement('div');notice.className='detail-help resolved';
+    notice.textContent='✓ 도움 완료';focus.prepend(notice);
   }
+  if(refresh)return;
   if(navigate)flashChange(focus);
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;if(reviewTour)detail.querySelector('.followup-action')?.focus({preventScroll:true});
@@ -1590,29 +1642,35 @@ function renderClassroomList(){
   const showLive=demo?demoLiveActive:Boolean(classroomRoster?.live?.active);
   const allRows=(classroomRoster?.students||[]).map(row=>({...row,alias:entry?.aliases?.[String(row.number)]||(!entry?demoAliases[String(row.number)]:null)||row.alias||`학생 ${String(row.number).padStart(2,'0')}`}));
   for(const row of allRows)row.helpRequested=showLive&&liveInfoForRow(row,demo).help==='requested';
-  renderSummary(allRows);
-  const pending=reviewRows(allRows);
-  const round=document.querySelector('#reviewRound');
-  round.hidden=!pending.length;round.textContent='보충 확인 시작 · '+pending.length;
+  // Quiz chips clear the live filter but retain the search. Count that same scope.
+  const searched=allRows.filter(row=>searchStudent(row,classroomSearchText));
+  renderSummary(searched);
   const scope=document.querySelector('.roster-result-scope');
   scope.textContent=selectedRosterLesson()+'차시 · '+allRows.filter(row=>row.status!=='not-attempted').length+'/'+allRows.length+'명 응시';
-  const query=classroomSearchText.trim().toLocaleLowerCase('ko-KR');
   const selectedStudent=Number(document.querySelector('#demoPresentationStudent')?.value||demoPresentationSelectedStudent);
-  renderCanopy(document.querySelector('#canopy'),allRows.slice().sort((a,b)=>a.number-b.number),
-    demo&&document.querySelector('.is-split-demo')?selectedStudent:null,number=>openStudentDetail(number));
-  let rows=allRows.filter(row=>matchesQuiz(row,classroomStatusFilter)&&searchStudent(row,query));
+  let rows=searched.filter(row=>matchesQuiz(row,classroomStatusFilter));
   const helpCount=allRows.filter(row=>row.helpRequested).length;
   if(classroomLiveFilter==='help'&&helpCount===0)classroomLiveFilter='all';
   document.querySelector('#clearRoster').hidden=!(classroomSearchText||classroomLiveFilter!=='all'||classroomStatusFilter!=='all');
   const filters=[['all','실시간 전체',rows.length],['away','화면 가려짐',rows.filter(row=>liveFilterMatch(row,'away',demo)).length],['offTopic','주제 밖 질문',rows.filter(row=>liveFilterMatch(row,'offTopic',demo)).length],['pending','확인 대기',rows.filter(row=>liveFilterMatch(row,'pending',demo)).length],['help','도움 요청',helpCount]];
   const filterHost=document.querySelector('#liveFilterBar');
-  if(filterHost){filterHost.classList.toggle('hidden',!(demo?demoLiveActive:Boolean(classroomRoster?.live?.active)));const filtersMarkup=`<div class="live-filter-buttons" role="group" aria-label="실시간 수업 상태 필터">${filters.map(([key,label,count])=>`<button type="button" data-live-filter="${key}" class="live-filter-chip ${classroomLiveFilter===key?'active':''}" aria-pressed="${classroomLiveFilter===key}">${label}<span>${count}</span></button>`).join('')}</div><p class="live-filter-note">화면 가려짐은 집중도 판정이 아니며, 주제 밖 질문은 횟수만 보여요.</p>`;if(filterHost._markup!==filtersMarkup){filterHost.innerHTML=filtersMarkup;filterHost._markup=filtersMarkup;}}
+  if(filterHost){filterHost.classList.toggle('hidden',!(demo?demoLiveActive:Boolean(classroomRoster?.live?.active)));const filtersMarkup=`<div class="live-filter-buttons" role="group" aria-label="실시간 수업 상태 필터">${filters.map(([key,label,count])=>`<button type="button" data-live-filter="${key}" class="live-filter-chip ${classroomLiveFilter===key?'active':''}" aria-pressed="${classroomLiveFilter===key}">${label}<span>${count}</span></button>`).join('')}</div><p class="live-filter-note">화면 가려짐은 집중도 판정이 아니며, 주제 밖 질문은 횟수만 보여요.</p>`;if(filterHost._markup!==filtersMarkup){
+    const focused=filterHost.contains(document.activeElement)?document.activeElement.dataset.liveFilter:null;
+    filterHost.innerHTML=filtersMarkup;filterHost._markup=filtersMarkup;
+    if(focused)filterHost.querySelector('[data-live-filter="'+focused+'"]')?.focus({preventScroll:true});
+  }}
   rows=rows.filter(row=>liveFilterMatch(row,classroomLiveFilter,demo));
   const splitDemo=demo&&document.querySelector('.classroom-screen')?.classList.contains('is-split-demo');
   if(splitDemo)refreshDemoTeachingTip();
-  const helpButton=document.querySelector('#toggleHelpQuick');if(helpButton){helpButton.textContent=`도움 ${helpCount}`;helpButton.classList.toggle('is-filtered',classroomLiveFilter==='help');helpButton.setAttribute('aria-pressed',String(classroomLiveFilter==='help'));helpButton.disabled=!showLive;helpButton.hidden=!showLive;helpButton.classList.toggle('needs-care',helpCount>0);}
+  const helpButton=document.querySelector('#toggleHelpQuick');if(helpButton){helpButton.textContent=`도움 ${helpCount}`;helpButton.classList.toggle('is-filtered',classroomLiveFilter==='help');helpButton.setAttribute('aria-pressed',String(classroomLiveFilter==='help'));helpButton.disabled=!showLive||!helpCount;helpButton.hidden=!showLive;helpButton.classList.toggle('needs-care',helpCount>0);}
   rows=sortStudents(rows,rosterSort,splitDemo&&rosterSort==='priority'?selectedStudent:0);
   visibleStudents=rows.map(r=>r.number);
+  visibleReviews=reviewRows(rows);
+  syncOpenDetail();
+  const round=document.querySelector('#reviewRound');
+  round.hidden=!visibleReviews.length;round.textContent='보충 확인 시작 · '+visibleReviews.length;
+  renderCanopy(document.querySelector('#canopy'),rows.slice().sort((a,b)=>a.number-b.number),
+    splitDemo?selectedStudent:null,number=>openStudentDetail(number));
   if(!rows.length){
     renderClassAnalytics();
     host._markup=null;host.innerHTML='<div class="roster-empty"><p>조건에 맞는 학생이 없어요.</p><button class="row-action clear-roster-filters" type="button">필터 초기화</button></div>';return;
@@ -1655,13 +1713,27 @@ function renderClassroomPanel(panel){
   sorting.innerHTML='<option value="priority">도움·보충 먼저</option><option value="number">번호순</option>';
   sorting.value=rosterSort;sorting.onchange=()=>{rosterSort=sorting.value;renderClassroomList();};
   toolbar.insertBefore(sorting,toolbar.querySelector('.roster-search'));
+  const filterQuiz=value=>{
+    classroomLiveFilter='all';
+    classroomStatusFilter=value;
+    renderClassroomList();
+  };
+  if(isDemo){
+    const compact=document.createElement('select');
+    compact.id='splitQuizFilter';compact.setAttribute('aria-label','퀴즈 결과 필터');
+    compact.onchange=()=>filterQuiz(compact.value);
+    toolbar.insertBefore(compact,sorting);
+  }
   const chartHead=panel.querySelector('.roster-toolbar>div');const chartActions=document.createElement('div');chartActions.className='class-chart-actions';chartActions.innerHTML='<button id="toggleClassAnalytics" class="row-action quiet" type="button" aria-expanded="false">학급 분석</button><button id="toggleHelpQuick" class="row-action quiet" type="button" aria-pressed="false" hidden>도움 0</button><button type="button" id="reviewRound" hidden>보충 확인 시작</button><button id="clearRoster" type="button" hidden>초기화</button>';chartHead?.append(chartActions);chartActions.prepend(sizeToggle);
   const clearSearch=()=>{classroomStatusFilter='all';classroomSearchText='';panel.querySelector('#rosterSearch').value='';};
-  const filterLive=value=>{if(value==='help')clearSearch();classroomLiveFilter=value;renderClassroomList();};
+  const filterLive=value=>{if(value==='help'){
+      if(!classroomRoster?.students.some(row=>liveInfoForRow(row,isDemo).help==='requested'))return;
+      clearSearch();
+    }classroomLiveFilter=value;renderClassroomList();};
   panel.querySelector('#clearRoster').onclick=()=>{clearSearch();filterLive('all');};
   panel.querySelector('#reviewRound').onclick=()=>{
     if(!classroomRoster)return;
-    detailList=reviewRows(classroomRoster.students);if(!detailList.length)return;
+    detailList=visibleReviews.slice();if(!detailList.length)return;
     reviewTour=true;openStudentDetail(detailList[0],true);
   };
   const chartPanel=document.createElement('div');chartPanel.id='classAnalyticsPanel';chartPanel.className='class-analytics-panel hidden';document.querySelector('#liveFilterBar')?.insertAdjacentElement('afterend',chartPanel);
@@ -1700,7 +1772,7 @@ function renderClassroomPanel(panel){
   document.querySelector('#applyClassMaterials')?.addEventListener('click',applyMaterialsToClass);
   document.querySelector('#refreshClassroom')?.addEventListener('click',()=>refreshClassroomRoster());
   document.querySelector('#rosterSearch').addEventListener('input',event=>{classroomSearchText=event.target.value;renderClassroomList();});
-  document.querySelector('#classroomSummary').addEventListener('click',event=>{const button=event.target.closest('[data-status-filter]');if(!button)return;classroomLiveFilter='all';classroomStatusFilter=classroomStatusFilter===button.dataset.statusFilter?'all':button.dataset.statusFilter;renderClassroomList();});
+  document.querySelector('#classroomSummary').addEventListener('click',event=>{const button=event.target.closest('[data-status-filter]');if(button)filterQuiz(classroomStatusFilter===button.dataset.statusFilter?'all':button.dataset.statusFilter);});
   document.querySelector('#liveFilterBar').addEventListener('click',event=>{const button=event.target.closest('[data-live-filter]');if(!button)return;filterLive(button.dataset.liveFilter);});
   document.querySelector('#classroomRoster').addEventListener('click',onRosterClick);
   document.querySelector('#classroomRoster').addEventListener('change',onRosterChange);
