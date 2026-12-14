@@ -615,10 +615,13 @@ async function classApi(req,res,url){
     return json(res,200,{today,quizLesson:quizIndex+1,quizVersion:quizVersion(record,quizIndex+1),garden:profileState(student.garden),materialsAppliedAt:record.materialsAppliedAt??null,materialsApplied:Boolean(materials),lessons:studentSafeMaterials(materials),quiz:{question:quiz.question,options:[...quiz.options],hint:quiz.hint},liveActive:Boolean(liveSessionFor(record.classId))});
   }
   if(req.method==='POST'&&url.pathname==='/api/student/live'){
-    if(!limited(ip,'student-live',180))return json(res,429,{error:'잠시 후 수업 상태를 다시 확인해 주세요.'});
+    // Many students use the same Wi-Fi. Limit each verified link separately.
+    if(!limited(ip,'student-live',1400))return json(res,429,{error:'잠시 후 수업 상태를 다시 확인해 주세요.'});
     let body;try{body=await readJsonBody(req,2048);}catch{return json(res,400,{error:'수업 상태 요청을 확인해 주세요.'});}
     const db=await getClassDb();const found=findStudentByToken(db,body.token);if(!found)return json(res,403,{error:'개인 링크가 만료되었어요.'});
-    const {record,student}=found;let live=liveSessionFor(record.classId);
+    const {record,student}=found;
+    if(!limited(student.tokenHash,'live-link',60))return json(res,429,{error:'잠시 후 수업 상태를 다시 확인해 주세요.'});
+    let live=liveSessionFor(record.classId);
     if(!live&&body.action==='chat-share')return json(res,409,{error:'수업이 끝났어요.'});
     if(!live)return json(res,200,{active:false});
     const key=String(student.number);let state=live.participants[key];
@@ -931,7 +934,7 @@ function safeDialogueText(value) {
 
 async function answer(req, res) {
   const ip = clientIp(req);
-  if (!rateAllowed(ip)) return json(res, 429, { error: '잠시 쉬었다가 다시 질문해 주세요.' });
+  if (!limited(ip,'all-questions',500)) return json(res, 429, { error: '잠시 쉬었다가 다시 질문해 주세요.' });
   let payload;
   try { payload = await readBody(req); }
   catch (error) { return json(res, error.message === 'BODY_TOO_LARGE' ? 413 : 400, { error: '질문을 읽지 못했어요. 짧게 다시 적어 주세요.' }); }
@@ -942,6 +945,7 @@ async function answer(req, res) {
     linked=findStudentByToken(await getClassDb(),token);
     if(!linked)return json(res,403,{error:'개인 링크가 만료되었어요.'});
   }
+  if(!rateAllowed(linked?.student.tokenHash||ip))return json(res,429,{error:'잠시 쉬었다가 다시 질문해 주세요.'});
   const live=linked&&liveSessionFor(linked.record.classId);
   const number=linked?.student.number;
   const policy=linked?studentChat(live,number):{mode:payload?.chat?.mode||'lesson'};

@@ -267,3 +267,11 @@ test('개인 링크를 교체하면 이전 링크와 공유 동의가 만료되�
   assert.equal(next.chat.sharing,false);
   assert.deepEqual(await first(),{number:1,mode:'lesson',override:'lesson',sharing:false,turns:[]});
 });
+
+test('같은 학교 네트워크의 학생들이 다른 학생의 질문 한도를 소진하지 않는다',async t=>{
+  const {token,other}=await setup(t);
+  const send=(studentToken,status)=>request('answer',{studentToken,question:lessonQuestion,chat:{mode:'open'}},status);
+  for(let i=0;i<12;i++)await send(token,200);
+  await send(token,429);
+  assert.equal((await send(other,200)).mode,'자료 검색');
+});

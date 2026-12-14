@@ -127,7 +127,6 @@ let previousFree='';
 let chatState={mode:'open',sharing:false,epoch:0,startedAt:null,joined:false};
 let livePollVersion=0;
 let previousCoaching = false;
-const solarExample='개구리가 메뚜기와 애벌레를 둘 다 먹으면 왜 먹이사슬 한 줄로는 부족해? 화살표로 보여 줘.';
 const studentState = { today: 3, last: 1, quizPassed: false, joined: false, reflection: '', helpNote: '' };
 teacherDrafts = lessons.map(lesson => structuredClone(lesson));
 classEntries = safeParse(localStorage.getItem(CLASS_LINKS_KEY), []);
@@ -457,6 +456,8 @@ function renderStudent() {
     document.querySelector('#chatScreen').classList.remove('has-interacted','is-first-turn');
   }
   visibleLessonContent=content;
+  const example=document.querySelector('#askSolarExample');
+  if(example)example.title=demoExampleQuestion();
   renderSelects();updateLessonLabels();
   const scope=isDemoStudentWindow?'demo-'+demoStudentNumber:linkedSessionToken?'linked':'guest';
   garden.select(scope,today,lessons[today-1],linkedSessionToken,linkedSessionInfo);
@@ -505,6 +506,10 @@ function studentMysteries(){
   const today=studentState.today;
   return isCustomLesson(lessons[today-1],today)?[]:lessonMysteries(lessons[today-1]);
 }
+function demoExampleQuestion(){
+  const solarExample='개구리가 메뚜기와 애벌레를 둘 다 먹으면 왜 먹이사슬 한 줄로는 부족해? 화살표로 보여 줘.';
+  return webActivityAvailable()?solarExample:'오늘 수업에서 어떤 단서를 먼저 살펴볼까?';
+}
 function webActivityAvailable(){
   return studentState.today===3 && !isCustomLesson(lessons[2],3) && hasFoodWeb(lessons[2]);
 }
@@ -535,10 +540,18 @@ function suggestionIcon(name) {
 const actionLabels = {
   summary:'복습', goal:'오늘 수업', quiz:'퀴즈', diagnostic:'시작 점검',
   mystery:'수수께끼', hint:'힌트', 'leave-mystery':'다른 질문',
-  concept:'핵심', 'activity-preview':'첫 활동', activity:'먹이그물 잇기', join:'합류 카드', teach:'설명하기', revise:'고쳐 쓰기',
+  concept:'핵심', 'activity-preview':'첫 활동', activity:'수업 활동', join:'합류 카드', teach:'설명하기', revise:'고쳐 쓰기',
   'reason-clue':'단서', 'resume-practice':'다른 예시'
 };
+function actionLabel(item){
+  if(item.intent==='activity'&&webActivityAvailable())return '먹이그물 잇기';
+  if(item.intent==='mystery'&&!item.initial)return '한 번 더';
+  return actionLabels[item.intent];
+}
 function setSuggestions(items) {
+  if(chatState.mode==='pause'&&items.length){
+    items=[{label:'퀴즈',intent:'quiz'},{label:'수업 활동',intent:'activity'}];
+  }
   const nav = document.querySelector('#suggestedQuestions'); nav.replaceChildren();
   nav.scrollLeft=0;nav.scrollTop=0;
   if(items.some(item=>item.initial) && !items.some(item=>item.intent==='mystery') &&
@@ -567,7 +580,7 @@ function setSuggestions(items) {
     }
     if (item.icon) { const icon = document.createElement('span'); icon.className = 'suggestion-icon'; icon.innerHTML = suggestionIcon(item.icon); button.append(icon); }
     const label = document.createElement('span'); label.className = 'suggestion-label';
-    const short=item.intent==='mystery'&&!item.initial?'한 번 더':actionLabels[item.intent];
+    const short=actionLabel(item);
     label.textContent=short||item.label;
     if(short&&short!==item.label){
       button.dataset.prompt=item.label;
@@ -939,7 +952,7 @@ function leaveMystery(){
   explanation=null;
   document.querySelector('#questionForm').classList.remove('teaching');
   mystery=null;
-  document.querySelector('#studentQuestion').placeholder='궁금한 걸 물어봐';
+  document.querySelector('#studentQuestion').placeholder=chatPlaceholder();
   document.querySelector('#questionForm').classList.remove('guessing');
 }
 function picture(bubble,card,visible){
@@ -1655,6 +1668,9 @@ async function showLiveNotification(lesson){try{const options={body:`${lesson}�
 const shareButton=document.querySelector('#chatShare');
 const shareDialog=document.querySelector('#chatShareDialog');
 let shareSession=null;
+function chatPlaceholder(){
+  return {open:'궁금한 걸 물어봐',lesson:'수업에서 궁금한 걸 물어봐',pause:'퀴즈는 계속 풀 수 있어'}[chatState.mode];
+}
 function applyStudentChat(policy,startedAt,joined){
   const before=chatState;
   const mode=policy?.mode||'open';
@@ -1677,11 +1693,11 @@ function applyStudentChat(policy,startedAt,joined){
     document.querySelector('.question-pending')?.remove();
   }
   input.disabled=paused;
-  input.placeholder=paused?'퀴즈는 계속 풀 수 있어':mode==='lesson'?'수업에서 궁금한 걸 물어봐':'궁금한 걸 물어봐';
+  input.placeholder=chatPlaceholder();
   for(const el of document.querySelectorAll('.send-button,#drawQuestion,#askSolarExample'))el.disabled=paused;
   if(paused||before.mode==='pause'){
     if(paused)leaveMystery();
-    setSuggestions(paused?[{label:'퀴즈',intent:'quiz'},{label:'활동',intent:'activity'}]:initialSuggestions());
+    setSuggestions(initialSuggestions());
   }
 }
 async function changeChatShare(share){
@@ -1720,7 +1736,7 @@ function setLiveInvite(active,lesson){const banner=document.querySelector('#live
     }
     applyStudentChat(data.chat,data.startedAt,data.joined);
     const id=String(data.startedAt);if(currentLinkedLiveId!==id){currentLinkedLiveId=id;liveJoined=Boolean(data.joined);liveShareStatus=Boolean(data.shared);setLiveInvite(true,data.lesson);if(notificationOptIn&&pushState!=='enabled'&&!localPushSubscriptionExists&&'Notification'in window&&Notification.permission==='granted'&&lastNotificationSession!==id){lastNotificationSession=id;await showLiveNotification(data.lesson);}}else{liveJoined=Boolean(data.joined);liveShareStatus=Boolean(data.shared);setLiveInvite(true,data.lesson);}linkedHelpState=data.help||null;updateStudentHelpPanel();if(data.nudge&&data.nudge.id!==lastStudentNudgeId){lastStudentNudgeId=data.nudge.id;showTeacherNudge(data.nudge);}if(liveJoined)setLinkedStatus(liveShareStatus?'수업 참여 중 · 화면 상태와 주제 밖 안내 횟수 공유 중':'수업 참여 중 · 상태는 공유하지 않아요.');}catch{setLinkedStatus('실시간 연결을 확인할 수 없어요. 수업 대화와 퀴즈는 계속 이용할 수 있어요.',true);}}
-function startLinkedLivePolling(){stopLinkedLivePolling();if(!linkedSessionToken)return;pollLinkedLive();livePollTimer=setInterval(pollLinkedLive,12_000);}
+function startLinkedLivePolling(){stopLinkedLivePolling();if(!linkedSessionToken)return;pollLinkedLive();livePollTimer=setInterval(pollLinkedLive,6500);}
 function stopLinkedLivePolling(){livePollVersion++;if(livePollTimer){clearInterval(livePollTimer);livePollTimer=null;}}
 function updateStudentHelpPanel(){
   const panel=document.querySelector('#studentHelpPanel');if(!panel)return;
@@ -1766,9 +1782,8 @@ function bootDemoStudentWindow(){
     const example=document.createElement('button');
     example.type='button';example.id='askSolarExample';
     example.textContent='AI 예시 질문';
-    const exampleQuestion=studentState.today===3&&hasFoodWeb(lessons[2])?solarExample:'오늘 수업에서 어떤 단서를 먼저 살펴볼까?';
-    example.title=exampleQuestion;
-    example.addEventListener('click',()=>onQuestion(exampleQuestion));
+    example.title=demoExampleQuestion();
+    example.addEventListener('click',()=>onQuestion(demoExampleQuestion()));
     document.querySelector('.chat-header').append(example);
   }
   ensureDemoStudentChannel();

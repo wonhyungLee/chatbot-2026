@@ -108,6 +108,7 @@ test('교사가 같은 차시의 내용을 교체하면 이전 대화와 미응�
   assert.equal(ctx.quizLessonIndex,null);
   assert.equal(ctx.diagnosticFlow,null);
   assert.equal(labels['#startLessonLabel'].textContent,fraction.title);
+  assert.doesNotMatch(labels['#askSolarExample'].title,food);
   assert.equal(labels['#chatLessonTitle'].textContent,fraction.title);
 });
 
@@ -133,4 +134,14 @@ test('개인 링크의 퀴즈 제출은 열었을 때의 버전을 전송하고 
   assert.equal(payload.quizVersion,'distribution-a');
   assert.equal(bubble.nodes[1].textContent,'지금 수업 열기');
   assert.equal(ctx.linkedAnswerInFlight,false);
+});
+
+test('수업 중 AI를 멈춰도 활동 버튼은 실제 교과를 따른다',()=>{
+  const ctx=student(3);
+  runInNewContext(block('const actionLabels =','function setSuggestions('),ctx);
+  const item={intent:'activity'};
+  assert.equal(ctx.actionLabel(item),'먹이그물 잇기');
+  ctx.lessons[2]=structuredClone(fraction);
+  assert.equal(ctx.actionLabel(item),'수업 활동');
+  assert.doesNotMatch(ctx.demoExampleQuestion(),food);
 });
