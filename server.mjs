@@ -56,7 +56,7 @@ const localState = { liveSessions: new Map(), studentPractices: new Map() };
 export const classContext = new AsyncLocalStorage();
 const state = () => classContext.getStore() || localState;
 const clientIp = req => req.clientIp || req.socket.remoteAddress || 'unknown';
-const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-planner.js','planner-data.js','plan-material.js','plan-rules.js','plan-suggestions.js','plan-editor.js','plan-editor.css','planner.css','chat-policy.js','chat-monitor.js','chat-monitor.css','student-chat.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
+const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-planner.js','planner-data.js','plan-material.js','plan-rules.js','plan-suggestions.js','plan-editor.js','plan-editor.css','planner.css','chat-policy.js','chat-monitor.js','chat-monitor.css','student-chat.css','visit.js','visit.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
   'garden.js','garden-profile.js','studio.css','woodland.css','insights.js','sprout-art.js','sprout-art.css','forest.svg','classroom.js','mystery.js','mystery-art.js','canopy.js']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 

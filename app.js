@@ -1,4 +1,5 @@
 import {studentChat,setChatMode,chatOverview,setChatSharing,clearChat,addChatTurn} from './chat-policy.js';
+import {mountVisit} from './visit.js';
 import {openChatMonitor} from './chat-monitor.js';
 import {renderPlanner} from './lesson-planner.js';
 import {demoPlanner,classPlanner} from './planner-data.js';
@@ -39,8 +40,9 @@ if (!entryHash.get('token') && entryURL.searchParams.get('demo')==='stage') {
   entryURL.searchParams.set('demo','split');
   history.replaceState(history.state,'',entryURL.href);
 }
-const isolatedDemo = !entryHash.get('token') && entryURL.searchParams.get('demo')==='split';
-let lessons = safeParse(localStorage.getItem(STORAGE_KEY), null);
+const visiting=!entryHash.get('token')&&entryURL.searchParams.get('tour')==='1';
+const isolatedDemo = visiting||(!entryHash.get('token') && entryURL.searchParams.get('demo')==='split');
+let lessons = visiting?null:safeParse(localStorage.getItem(STORAGE_KEY), null);
 if (!Array.isArray(lessons) || lessons.length !== 5) lessons = structuredClone(DEFAULT_LESSONS);
 lessons = lessons.map(prepareMaterial);
 lessons=lessons.map(lesson=>({...lesson,studentLanguage:lesson.studentLanguage||'',misconceptions:lesson.misconceptions||'',supplementProblem:lesson.supplementProblem||'',nextPrompt:lesson.nextPrompt||''}));
@@ -129,7 +131,7 @@ let livePollVersion=0;
 let previousCoaching = false;
 const studentState = { today: 3, last: 1, quizPassed: false, joined: false, reflection: '', helpNote: '' };
 teacherDrafts = lessons.map(lesson => structuredClone(lesson));
-classEntries = safeParse(localStorage.getItem(CLASS_LINKS_KEY), []);
+classEntries = visiting?[]:safeParse(localStorage.getItem(CLASS_LINKS_KEY), []);
 if(!Array.isArray(classEntries))classEntries=[];
 classEntries=classEntries.filter(item=>item&&typeof item.id==='string'&&typeof item.managementKey==='string'&&Array.isArray(item.students));
 if(!isolatedDemo && classEntries.length){activeClassRef=localStorage.getItem(CLASS_ACTIVE_KEY)||classEntries.at(-1).id||'demo';if(activeClassRef!=='demo'&&!classEntries.some(item=>item.id===activeClassRef))activeClassRef=classEntries.at(-1).id||'demo';}
@@ -459,7 +461,7 @@ function renderStudent() {
   const example=document.querySelector('#askSolarExample');
   if(example)example.title=demoExampleQuestion();
   renderSelects();updateLessonLabels();
-  const scope=isDemoStudentWindow?'demo-'+demoStudentNumber:linkedSessionToken?'linked':'guest';
+  const scope=document.body?.classList.contains('visiting')?'visitor':isDemoStudentWindow?'demo-'+demoStudentNumber:linkedSessionToken?'linked':'guest';
   garden.select(scope,today,lessons[today-1],linkedSessionToken,linkedSessionInfo);
 }
 function reportDemoActivity(step) {
@@ -1378,7 +1380,7 @@ async function copyDemoLink() {
   } catch { showToast(`학생용 링크: ${url.toString()}`); }
 }
 function activeClassEntry(){return classEntries.find(item=>item.id===activeClassRef)||null;}
-function saveClassEntries(){localStorage.setItem(CLASS_LINKS_KEY,JSON.stringify(classEntries));if(activeClassRef)localStorage.setItem(CLASS_ACTIVE_KEY,activeClassRef);}
+function saveClassEntries(){if(visiting)return;localStorage.setItem(CLASS_LINKS_KEY,JSON.stringify(classEntries));if(activeClassRef)localStorage.setItem(CLASS_ACTIVE_KEY,activeClassRef);}
 function startClassPolling(){stopClassPolling();if(activeClassRef==='demo'||document.visibilityState!=='visible')return;classPollTimer=setInterval(()=>{if(document.visibilityState==='visible'&&!document.querySelector('#teacherView').classList.contains('hidden')&&currentTeacherPanel==='classroom')refreshClassroomRoster(true);},10_000);}
 function stopClassPolling(){if(classPollTimer){clearInterval(classPollTimer);classPollTimer=null;}}
 function selectedRosterLesson(){return Number(document.querySelector('#classroomLesson')?.value||classroomLessonFilter);}
@@ -1789,8 +1791,8 @@ function bootDemoStudentWindow(){
   ensureDemoStudentChannel();
 }
 function presentationStateSnapshot(){return {demoLayer,active:demoLiveActive,lesson:studentState.today,selected:demoPresentationSelectedStudent,students:demoLiveStudents,attempts:Object.fromEntries(Object.entries(DEMO_ATTEMPTS).map(([number,items])=>[number,items]))};}
-function saveDemoPresentationState(){if(!demoPresentationSessionId)return;try{sessionStorage.setItem(DEMO_PRESENTATION_KEY,JSON.stringify({sessionId:demoPresentationSessionId,...presentationStateSnapshot()}));}catch{}}
-function demoStudentWindowUrl(number,{embedded=false}={}){const url=new URL(location.href);url.search='';url.searchParams.set('today',String(studentState.today));const fragment={'demo-session':demoPresentationSessionId,student:String(number)};if(embedded)fragment['demo-view']='embedded';url.hash=new URLSearchParams(fragment).toString();return url.toString();}
+function saveDemoPresentationState(){if(visiting||!demoPresentationSessionId)return;try{sessionStorage.setItem(DEMO_PRESENTATION_KEY,JSON.stringify({sessionId:demoPresentationSessionId,...presentationStateSnapshot()}));}catch{}}
+function demoStudentWindowUrl(number,{embedded=false}={}){const url=new URL(location.href);url.search='';if(visiting)url.searchParams.set('tour','1');url.searchParams.set('today',String(studentState.today));const fragment={'demo-session':demoPresentationSessionId,student:String(number)};if(embedded)fragment['demo-view']='embedded';url.hash=new URLSearchParams(fragment).toString();return url.toString();}
 function setSplitDemoMode(enabled){
   const screen=document.querySelector('.classroom-screen');const panel=document.querySelector('#classroomSplitStudentPanel');const frame=document.querySelector('#demoSplitStudentFrame');if(!screen||!panel||!frame)return;
   if(screen.classList.contains('focus-roster'))screen.querySelector('#rosterFocus')?.click();
@@ -2069,7 +2071,7 @@ function ensureDemoPresentation(){
   window.addEventListener('message',receiveDemoChat);
   if(!demoPresentationRestored){
     demoPresentationRestored=true;
-    const stored=safeParse(sessionStorage.getItem(DEMO_PRESENTATION_KEY),null);
+    const stored=visiting?null:safeParse(sessionStorage.getItem(DEMO_PRESENTATION_KEY),null);
     if(stored&&/^[a-z0-9-]{12,80}$/i.test(stored.sessionId||'')){demoPresentationSessionId=stored.sessionId;demoPresentationSelectedStudent=Number(stored.selected)||1;demoLiveActive=Boolean(stored.active);
       if(demoLiveActive&&stored.demoLayer?.material?.plan){demoLayer=stored.demoLayer;studentState.today=workingLesson;classroomLessonFilter=workingLesson;}
       demoLiveStudents=stored.students&&typeof stored.students==='object'?stored.students:{};if(stored.attempts)for(const [number,items]of Object.entries(stored.attempts))if(Object.hasOwn(DEMO_ATTEMPTS,number)&&Array.isArray(items))DEMO_ATTEMPTS[number]=restoreDemoAttempts(number,items);}
@@ -2098,7 +2100,7 @@ function endDemoPresentation(){
   for(const clients of Object.values(demoPresentationConnected)){
     for(const client of Object.values(clients))if(client.sharing)client.sharing=false;
   }
-  try{sessionStorage.removeItem(DEMO_PRESENTATION_KEY);}catch{}
+  if(!visiting)try{sessionStorage.removeItem(DEMO_PRESENTATION_KEY);}catch{}
   if(demoLayer){
     studentState.today=demoLayer.previous;demoLayer=null;
     classroomLessonFilter=quizLessonFor(lessons,studentState.today);
@@ -2114,7 +2116,7 @@ function startDemoPresentation(){
   if(demoLiveActive)return;
   ensureDemoPresentation();demoLiveActive=true;
   demoChat={startedAt:Math.max(Date.now(),demoChat.startedAt+1)};
-  archiveOnDevice('demo',demoMaterials()[studentState.today-1],studentState.today);
+  if(!visiting)archiveOnDevice('demo',demoMaterials()[studentState.today-1],studentState.today);
   demoLiveStudents={1:{state:'away',seconds:25},2:{state:'viewing'},3:{state:'checking'},4:{state:'not-joined'},5:{state:'viewing',offTopic:1},6:{state:'unknown'}};
   classroomLiveFilter='all';
   demoPresentationChannel?.postMessage({type:'session-start',sessionId:demoPresentationSessionId,lesson:studentState.today,planned:demoLayer?.material,startedAt:demoChat.startedAt,chat:studentChat(demoChat,0)});
@@ -2142,7 +2144,7 @@ function ensureDemoStudentChannel(){
         linkedHelpState={status:message.helpStatus};
       }
       if(!demoStudentActive && message.active!==false){
-        const saved=safeParse(localStorage.getItem(STORAGE_KEY), null);
+        const saved=visiting?null:safeParse(localStorage.getItem(STORAGE_KEY), null);
         lessons=Array.isArray(saved)&&saved.length===5?saved.map(prepareMaterial):structuredClone(DEFAULT_LESSONS);
         if(message.planned?.plan&&message.lesson===workingLesson)lessons[workingLesson-1]=message.planned;
       }
@@ -3073,13 +3075,40 @@ window.addEventListener('resize',()=>{
   desktopPreviewLayout=desktop;
 },{passive:true});
 const privateFragment=new URLSearchParams(window.location.hash.replace(/^#/,''));const privateToken=privateFragment.get('token');
+if(visiting){
+  document.body.classList.add('visiting',isDemoStudentWindow?'visit-pupil':'visit-parent');
+  // The guest starts with a blank result. Never replace an existing teacher's class or local demo.
+  DEMO_ATTEMPTS[1]=[];
+}else if(!isDemoStudentWindow&&!privateToken){
+  for(const link of document.querySelectorAll('.visit-link')){
+    link.hidden=false;
+    if(isolatedDemo){link.target='_blank';link.rel='noopener';}
+  }
+}
 if(isDemoStudentWindow){demoStudentNumber=demoWindowRequestedStudent;demoStudentSessionId=demoWindowRequestedSession;bootDemoStudentWindow();}
 else if(privateToken){sessionStorage.removeItem('choroki-anonymous-progress-v1');loadLinkedStudent(privateToken);}
-else{const requestedToday = Number.parseInt(new URLSearchParams(window.location.search).get('today') || '', 10);if (Number.isInteger(requestedToday) && requestedToday >= 1 && requestedToday <= lessons.length) {studentState.today = requestedToday;studentState.last = Math.min(studentState.last, requestedToday - 1);if (requestedToday !== 3) { studentState.quizPassed = false; studentState.joined = false; }}renderStudent();if(!isolatedDemo)getSavedLinkedToken().then(token=>{if(token)loadLinkedStudent(token);});}
+else{const requestedToday = visiting?3:Number.parseInt(new URLSearchParams(window.location.search).get('today') || '', 10);if (Number.isInteger(requestedToday) && requestedToday >= 1 && requestedToday <= lessons.length) {studentState.today = requestedToday;studentState.last = Math.min(studentState.last, requestedToday - 1);if (requestedToday !== 3) { studentState.quizPassed = false; studentState.joined = false; }}renderStudent();if(!isolatedDemo)getSavedLinkedToken().then(token=>{if(token){document.querySelectorAll('.visit-link').forEach(a=>a.hidden=true);loadLinkedStudent(token);}});}
 if(!isDemoStudentWindow && !isolatedDemo)fetch('/api/status').then(response=>response.json()).then(status=>{solarReady=Boolean(status.solarConfigured);setMode(solarReady?'Solar 설정됨':'자료 검색 · Solar 미연결');}).catch(()=>{setMode('자료 검색 · 오프라인');});
 
 // Only open the side-by-side example. Starting a session is a teacher action.
 if (isolatedDemo && !isDemoStudentWindow && activeClassRef==='demo') {
   showTeacher();
+  if(visiting){
+    mountVisit({
+      frame:document.querySelector('#demoSplitStudentFrame'),
+      ready:()=>hasEmbeddedStudent(1),
+      start:startDemoPresentation,stop:endDemoPresentation,
+      report:()=>demoRows(quizLessonFor(demoMaterials(),studentState.today)).map(row=>({
+        number:row.number,alias:row.alias,status:row.status,label:classStatusInfo(row.status,false).label,
+        count:row.attemptCount,correct:row.latest?.correct
+      }))
+    });
+  }
   setSplitDemoMode(true);
+}
+if(visiting&&isDemoStudentWindow){
+  document.addEventListener('visitor-quiz',()=>{
+    if(!demoStudentActive||questionInFlight||!chatOpen||document.querySelector('dialog[open]'))return;
+    handleIntent('quiz','퀴즈 내 줘');
+  });
 }
