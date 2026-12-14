@@ -1,7 +1,9 @@
 .env
+.env.*
+.vercel/
+dist/
 .private-data/
 node_modules/
 .playwright-mcp/
 
-.env.*
 !.env.example

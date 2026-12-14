@@ -12,6 +12,8 @@
     "watch": "node --watch --env-file-if-exists=.env preview.mjs"
   },
   "dependencies": {
+    "@vercel/functions": "^4.0.0",
+    "pg": "^8.23.1",
     "web-push": "^4.0.0"
   }
 }

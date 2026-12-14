@@ -1,0 +1,108 @@
+import pg from 'pg';
+import { attachDatabasePool } from '@vercel/functions';
+
+let pool;
+let schemaReady;
+
+function connectionOptions() {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error('DATABASE_URL is required');
+  return { connectionString, connectionTimeoutMillis: 10_000 };
+}
+
+async function transaction(work) {
+  const client = await pool.connect();
+  let discard = false;
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch { discard = true; }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
+}
+
+async function init() {
+  if (!pool) {
+    pool = new pg.Pool({ ...connectionOptions(), max: 5, allowExitOnIdle: true });
+    attachDatabasePool(pool);
+    pool.on('error', () => console.warn('Idle database connection closed'));
+  }
+  schemaReady ??= transaction(async client => {
+    // Cold starts may race to create the same tables.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('choroki.schema'))");
+    await client.query(`CREATE TABLE IF NOT EXISTS choroki_classes (
+      class_id text PRIMARY KEY,
+      data jsonb NOT NULL,
+      student_hashes jsonb GENERATED ALWAYS AS
+        (jsonb_path_query_array(data, '$.students[*].tokenHash')) STORED
+    )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS choroki_vapid (
+      singleton boolean PRIMARY KEY CHECK (singleton),
+      key_pair jsonb NOT NULL
+    )`);
+  }).catch(error => {
+    schemaReady = undefined;
+    throw error;
+  });
+  await schemaReady;
+}
+
+export async function withClassTransaction({ classId, tokenHash, create, all }, callback) {
+  await init();
+  return transaction(async client => {
+    // A row lock alone cannot protect the class limit when there are no rows yet.
+    if (create) await client.query("SELECT pg_advisory_xact_lock(hashtext('choroki.create'))");
+    let rows = [];
+    if (all || create) {
+      ({ rows } = await client.query('SELECT class_id, data FROM choroki_classes ORDER BY class_id FOR UPDATE'));
+    } else if (classId) {
+      ({ rows } = await client.query('SELECT class_id, data FROM choroki_classes WHERE class_id = $1 FOR UPDATE', [classId]));
+    } else if (tokenHash) {
+      ({ rows } = await client.query('SELECT class_id, data FROM choroki_classes WHERE student_hashes ? $1 ORDER BY class_id FOR UPDATE', [tokenHash]));
+    }
+
+    const classes = Object.create(null);
+    const before = new Map();
+    for (const { class_id, data } of rows) {
+      classes[class_id] = data;
+      before.set(class_id, JSON.stringify(data));
+    }
+    const result = await callback({ version: 1, classes });
+    for (const id of before.keys()) {
+      if (!Object.hasOwn(classes, id)) await client.query('DELETE FROM choroki_classes WHERE class_id = $1', [id]);
+    }
+    for (const [id, record] of Object.entries(classes)) {
+      const data = JSON.stringify(record);
+      if (before.get(id) === data) continue;
+      if (before.has(id)) {
+        await client.query('UPDATE choroki_classes SET data = $2 WHERE class_id = $1', [id, data]);
+      } else {
+        if (!create || record.classId !== id) throw new Error('Unexpected class insertion');
+        await client.query('INSERT INTO choroki_classes (class_id, data) VALUES ($1, $2)', [id, data]);
+      }
+    }
+    return result;
+  });
+}
+
+export async function getOrCreateVapid(createKeys) {
+  await init();
+  // This cold-start lookup can run inside a class transaction. A separate connection
+  // avoids waiting on a full pool of requests that already hold class locks.
+  const client = new pg.Client(connectionOptions());
+  try {
+    await client.connect();
+    const read = async () => (await client.query('SELECT key_pair FROM choroki_vapid WHERE singleton')).rows[0]?.key_pair;
+    const existing = await read();
+    if (existing) return existing;
+    await client.query('INSERT INTO choroki_vapid (singleton, key_pair) VALUES (true, $1) ON CONFLICT DO NOTHING', [createKeys()]);
+    return await read();
+  } finally {
+    await client.end();
+  }
+}
