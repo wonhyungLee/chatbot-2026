@@ -153,3 +153,32 @@ test('시연 학생이 돌아오면 해당 학생의 도움 요청과 완료 상
   deliver({...ready,clientId:'c'});
   assert.equal(replies.at(-1).helpStatus,'completed');
 });
+
+test('다시 풀기는 기존 문제만 교체하며 중복 클릭과 종료된 풀이를 무시한다',()=>{
+  const state={quizLessonIndex:0,quizWaitingRetry:true,linkedAnswerInFlight:false};
+  let drawn=0,removed=0;
+  state.renderQuizQuestion=()=>drawn++;
+  runInNewContext(extract('function retryQuiz(','function renderQuizQuestion('),state);
+  const bubble={
+    isConnected:true,
+    closest(selector){
+      assert.equal(selector,'.message-row');
+      return {remove(){bubble.isConnected=false;removed++;}};
+    }
+  };
+  const retry={disabled:false,remove(){this.removed=true;}};
+  state.linkedAnswerInFlight=true;
+  state.retryQuiz(bubble,retry);
+  assert.equal(removed,0);
+  state.linkedAnswerInFlight=false;
+  state.retryQuiz(bubble,retry);
+  state.retryQuiz(bubble,retry);
+  assert.equal(retry.removed,true);
+  assert.equal(drawn,1);
+  assert.equal(removed,1);
+  assert.equal(state.quizWaitingRetry,false);
+  bubble.isConnected=true;
+  state.quizLessonIndex=null;
+  state.retryQuiz(bubble,retry);
+  assert.equal(drawn,1);
+});

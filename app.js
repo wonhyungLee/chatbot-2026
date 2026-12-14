@@ -549,8 +549,16 @@ function startQuiz(prompt = '') {
   renderQuizQuestion(); setSuggestions([]);
 }
 function retireQuiz(){
-  for(const b of document.querySelectorAll('#chatMessages .live-quiz :is(.quiz-option,.quiz-retry)'))b.disabled=true;
+  for(const b of document.querySelectorAll('#chatMessages :is(.live-quiz,.adaptive-practice-card) :is(.quiz-option,.quiz-retry)'))b.disabled=true;
   quizLessonIndex=null;quizWaitingRetry=false;
+}
+// A retry replaces this question only. Keep other turns and the attempt history.
+function retryQuiz(bubble,button){
+  if(!bubble.isConnected||quizLessonIndex===null||linkedAnswerInFlight||button.disabled)return;
+  button.remove();
+  bubble.closest('.message-row')?.remove();
+  quizWaitingRetry=false;
+  renderQuizQuestion();
 }
 function renderQuizQuestion() {
   reportDemoActivity('quiz');
@@ -623,7 +631,7 @@ async function gradeQuiz(selected, bubble) {
     choices.forEach((button, index) => { if (index === selected) button.classList.add('incorrect'); });
      setQuizSproutReaction(bubble,'comfort');
     const hintNode = document.createElement('div'); hintNode.className = 'quiz-hint'; hintNode.textContent = `힌트 · ${hint}`; bubble.append(hintNode);
-    const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'quiz-retry'; retry.textContent = '다시 풀기'; retry.addEventListener('click', () => { bubble.querySelectorAll('.quiz-options,.quiz-hint,.quiz-retry,.quiz-reference').forEach(node => node.remove()); renderQuizQuestion(); }); bubble.append(retry);
+    const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'quiz-retry'; retry.textContent = '다시 풀기'; retry.addEventListener('click',()=>retryQuiz(bubble,retry)); bubble.append(retry);
     const adapt=document.createElement('button');adapt.type='button';adapt.className='quiz-retry adaptive-review-button';adapt.textContent='다른 예시';adapt.addEventListener('click',()=>startAdaptivePractice(selected,bubble));bubble.append(adapt);
     quizWaitingRetry = true;retry.focus({preventScroll:true});
     scrollChatToLatest();
@@ -650,7 +658,7 @@ async function startAdaptivePractice(wrongChoice,bubble){
   reportDemoActivity('practice');
   const card=document.createElement('section');card.className='adaptive-practice-card';const analogy=document.createElement('p');analogy.className='adaptive-analogy';analogy.textContent=practice.analogy;
   const question=document.createElement('p');question.className='adaptive-question';question.textContent=practice.question;const extra=practice.supplementProblem?document.createElement('p'):null;if(extra){extra.className='adaptive-supplement-prompt';extra.textContent=`이어 연습: ${practice.supplementProblem}`;}const options=document.createElement('div');options.className='quiz-options adaptive-options';
-  practice.options.forEach((label,index)=>{const button=document.createElement('button');button.type='button';button.className='quiz-option';button.textContent=`${index+1}. ${label}`;button.addEventListener('click',async()=>{if(card.dataset.checking)return;card.dataset.checking='yes';options.querySelectorAll('button').forEach(item=>item.disabled=true);let result={correct:index===practice.answer,explanation:practice.explanation||practice.source,source:practice.source};if(linkedSessionToken){try{const response=await fetch('/api/student/practice',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:linkedSessionToken,action:'check',lesson:quizLessonIndex+1,practiceId:practice.practiceId,choiceIndex:index})});const data=await response.json();if(!response.ok)throw new Error(data.error||'복습 답을 확인하지 못했어요.');result=data;}catch(error){card.dataset.checking='';options.querySelectorAll('button').forEach(item=>item.disabled=false);addMessage(error.message,'bot');return;}}reportDemoActivity(result.correct?'practiced':'review');button.classList.add(result.correct?'correct':'incorrect');const feedback=document.createElement('p');feedback.className='adaptive-feedback';feedback.textContent=`${result.correct?'맞아요!':'이 문제의 정답을 확인해요.'} ${shortText(result.explanation||practice.source,180)}`;card.append(feedback);const cite=document.createElement('button');cite.type='button';cite.className='source-link';cite.textContent=`${quizLessonIndex+1}차시 근거 보기`;cite.addEventListener('click',()=>openSource(quizLessonIndex,practice.source));card.append(cite);const retry=document.createElement('button');retry.type='button';retry.className='quiz-retry';retry.textContent='퀴즈 다시 풀기';retry.addEventListener('click',()=>{bubble.querySelectorAll('.quiz-options,.quiz-hint,.quiz-retry,.quiz-reference,.adaptive-review-button').forEach(node=>node.remove());renderQuizQuestion();});card.append(retry);scrollChatToLatest();});options.append(button);});
+  practice.options.forEach((label,index)=>{const button=document.createElement('button');button.type='button';button.className='quiz-option';button.textContent=`${index+1}. ${label}`;button.addEventListener('click',async()=>{if(card.dataset.checking)return;card.dataset.checking='yes';options.querySelectorAll('button').forEach(item=>item.disabled=true);let result={correct:index===practice.answer,explanation:practice.explanation||practice.source,source:practice.source};if(linkedSessionToken){try{const response=await fetch('/api/student/practice',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:linkedSessionToken,action:'check',lesson:quizLessonIndex+1,practiceId:practice.practiceId,choiceIndex:index})});const data=await response.json();if(!response.ok)throw new Error(data.error||'복습 답을 확인하지 못했어요.');result=data;}catch(error){card.dataset.checking='';options.querySelectorAll('button').forEach(item=>item.disabled=false);addMessage(error.message,'bot');return;}}reportDemoActivity(result.correct?'practiced':'review');button.classList.add(result.correct?'correct':'incorrect');const feedback=document.createElement('p');feedback.className='adaptive-feedback';feedback.textContent=`${result.correct?'맞아요!':'이 문제의 정답을 확인해요.'} ${shortText(result.explanation||practice.source,180)}`;card.append(feedback);const cite=document.createElement('button');cite.type='button';cite.className='source-link';cite.textContent=`${quizLessonIndex+1}차시 근거 보기`;cite.addEventListener('click',()=>openSource(quizLessonIndex,practice.source));card.append(cite);const retry=document.createElement('button');retry.type='button';retry.className='quiz-retry';retry.textContent='퀴즈 다시 풀기';retry.addEventListener('click',()=>retryQuiz(bubble,retry));card.append(retry);scrollChatToLatest();});options.append(button);});
   card.append(analogy,question);if(extra)card.append(extra);card.append(options);answerBubble.append(card);scrollChatToLatest();
 }
 function renderReflectionForm() {
@@ -1558,7 +1566,7 @@ const demoActivityTips = new Map([
   ['activity','화살표 방향을 정한 이유를 물어보세요.']
 ]);
 function demoTeachingTip(active,connected,state,lesson,selected,rows){
-  if(!active)return '시연은 실제 학급에 알리지 않아요.';
+  if(!active)return '실제 학급 알림 없음';
   if(!connected)return '학생 연결 중 · 지연되면 시연을 다시 여세요.';
   if(state.help?.status==='requested')return '도운 뒤 ‘도움 완료’를 누르세요.';
   if(state.nudge?.status==='pending')return '답이 오면 ‘학생 확인 완료’로 바뀌어요.';
@@ -1569,8 +1577,7 @@ function demoTeachingTip(active,connected,state,lesson,selected,rows){
     if(state.activity==='incorrect')return '학생 이름을 눌러 답을 확인하세요.';
     const answered=rows.filter(row=>row.latest);
     const right=answered.filter(row=>row.latest.correct).length;
-    const score=answered.length?`응답 ${answered.length}명 중 ${right}명 정답(${Math.round(right*100/answered.length)}%). `:'';
-    return score+'보기별 결과는 학급 분석에서 확인하세요.';
+    return answered.length?`응답 ${answered.length}명 중 ${right}명 정답(${Math.round(right*100/answered.length)}%)`:'학급 분석에서 응답을 확인하세요.';
   }
   return demoActivityTips.get(state.activity)||demoActivityTips.get('start');
 }
@@ -1599,6 +1606,7 @@ function refreshDemoStudentControls(){
       context.className='visually-hidden';context.textContent=' · '+demoStudentLabel(number);
       status.replaceChildren(label,context);
     }
+    status.hidden=!connected&&!split;
     status.classList.toggle('is-connected',connected);
   }
   refreshDemoTeachingTip();
@@ -1729,7 +1737,7 @@ function ensureDemoStudentChannel(){
     if(message.type==='session-end'){
       demoStudentActive=false;linkedHelpState=null;setLiveInvite(false);updateStudentHelpPanel();resetDemoStudentChat();setDemoStudentStage('시연이 끝났어요 · 다음 시작을 기다려요.',false);return;
     }
-    if(message.type==='demo-help-complete'&&(!message.targetClientId||message.targetClientId===clientId)){linkedHelpState={status:'completed'};updateStudentHelpPanel();addMessage('선생님이 확인했어. 같이 해 보자!','bot',{sproutMood:'comfort'});}
+    if(message.type==='demo-help-complete'&&(!message.targetClientId||message.targetClientId===clientId)){linkedHelpState={status:'completed'};updateStudentHelpPanel();}
     if(message.type==='student-nudge'&&Number(message.target)===demoStudentNumber&&(!message.targetClientId||message.targetClientId===clientId)){receiveDemoStudentNudge(message.nudge);}
   });
   demoStudentCloseHandler=()=>{try{demoStudentChannel?.postMessage({type:'student-closed',sessionId:demoStudentSessionId,studentNumber:demoStudentNumber,clientId});demoStudentChannel?.close();}catch{}};
@@ -1798,7 +1806,7 @@ function renderLiveControl(){
   const bar=document.createElement('div');
   bar.id='classroomLiveBar';
   bar.className=`classroom-live-bar ${demo?'is-demo':''}`;
-  bar.innerHTML=`<div class="live-start-copy"><strong>${demo?'시연':'수업'}</strong><span>${demo?'실제 발송 없음':'개인 링크 참여자만 알림'}</span></div><span class="live-connection-state">${active?'진행 중':'대기'}</span><button id="liveToggle" class="live-toggle-button ${active?'is-live':''}" type="button">${active?'수업 종료':demo?'시연 시작':'수업 시작'}</button>`;
+  bar.innerHTML=`<div class="live-start-copy"><strong>${demo?'시연':'수업'}</strong><span>${demo?'실제 발송 없음':'개인 링크 참여자만 알림'}</span></div><span class="live-connection-state" ${active?'':'hidden'}>${active?'진행 중':'대기'}</span><button id="liveToggle" class="live-toggle-button ${active?'is-live':''}" type="button">${active?'수업 종료':demo?'시연 시작':'수업 시작'}</button>`;
   if(!demo&&!classroomRoster)bar.querySelector('button').disabled=true;
   const actionHost=document.querySelector('.classroom-roster-actions');if(actionHost)actionHost.append(bar);else document.querySelector('.classroom-controls-row')?.insertAdjacentElement('afterend',bar);
   bar.querySelector('#liveToggle')?.addEventListener('click',toggleLiveClass);
@@ -1822,7 +1830,7 @@ function liveRowStatus(row,demo){
   else if(live.state==='private')text='비공개';
   else if(live.state==='unknown')text='연결 불명';
   else text='미참여';
-  const note=count?`주제 밖 질문 ${count}회`:'';
+  const note=count?`주제 밖 ${count}회`:'';
   const nudge=live.nudge==='sent'||live.nudge==='delivered'?'확인 대기':live.nudge==='acknowledged'?'학생 확인 완료':'';
   const helpText=live.help==='requested'?(live.helpReason==='teacher'?'선생님 도움 요청':live.helpReason==='confused'?'조금 헷갈려요':'도움 요청'):live.help==='completed'?'도움 완료':'';
   const helpAction=live.help==='requested'?`<button type="button" class="row-action help-complete-button" ${demo?'data-demo-help-done':`data-help-done` }="${row.number}">도움 완료</button>`:'';
