@@ -132,3 +132,9 @@ body.stage-pupil{background:white}
 .stage-pupil.demo-student-embedded .suggestion-chip{font-size:14px}
 .stage-pupil.demo-student-embedded .student-help-panel{margin:3px 0;padding:4px}
 .stage-pupil.demo-student-embedded .chat-heading small{max-width:230px}
+#askSolarExample{flex:none;margin-left:auto;color:#15533f;background:#e3f2df;font-size:14px;font-weight:700;line-height:1.4;border-radius:13px;border:1px solid #bed8b7;padding:7px 12px}
+#askSolarExample:disabled{opacity:.55;cursor:wait}
+.stage-pupil .chat-header-actions{display:none!important}
+.stage-pupil .message-bubble .solar-web{max-width:360px}
+.stage-pupil .chat-messages .message-meta{font-size:13px}
+@media(max-width:430px){#askSolarExample{font-size:12px;padding:6px}.stage-pupil .chat-header .chat-heading small{display:none}}

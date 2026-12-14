@@ -19,7 +19,11 @@ const scripts = {
 
 const steps = {
   start: ['수업 초대', '학생 화면에서 ‘대화 열기’를 누르세요.'],
-  chat: ['대화 중', '학생 화면에서 ‘퀴즈 내 줘’를 선택하세요.'],
+  chat: ['대화 중', '‘퀴즈 내 줘’를 선택하세요. AI 답변은 ‘AI 예시 질문’으로 보여 줄 수 있어요.'],
+  thinking: ['질문 확인 중', '자료를 찾고 있어요. AI가 답하면 ‘Solar 답변’이 표시됩니다.'],
+  solar: ['Solar 답변', '차시 원문을 확인하거나 아래에서 이어서 질문해 보세요.'],
+  search: ['자료 검색', '지금은 수업 자료 원문을 보여 줍니다. 퀴즈는 바로 진행할 수 있어요.'],
+  noSource: ['질문 안내', '수업 자료에 있는 질문을 고르거나 퀴즈를 시작하세요.'],
   quiz: ['본 퀴즈', '2번 ‘생물이 도망가는 쪽’을 골라 보세요.'],
   wrong: ['다시 생각하기', '‘다르게 설명해 줘’를 선택하세요.'],
   practice: ['다른 예로 연습', '연습 문제에서 ‘1. 나뭇잎 → 애벌레 → 새’를 선택하세요.'],
@@ -30,7 +34,7 @@ const steps = {
   join: ['수업 합류 카드', '‘먹이그물 이어 보기’로 오늘의 활동을 시작하세요.'],
   activity: ['오늘 활동', '여러 먹이 사슬이 어디에서 만나는지 이야기해 보세요.']
 };
-const pupilSteps = new Set(['start','chat','quiz','practice','practiced','review','join','activity']);
+const pupilSteps = new Set(['start','chat','quiz','practice','practiced','review','join','activity','thinking','solar','search','noSource']);
 
 export function makeSession(seed, lesson, id, charts) {
   const students = structuredClone(seed);
@@ -133,6 +137,7 @@ const layout = `
     <div class="s-row"><h2 id="s-title">발표 대본</h2><button id="s-close">닫기</button></div>
     <div class="s-length"><button data-length="3">3분 기본</button><button data-length="1">1분 압축</button></div>
     <div id="s-lines"></div>
+    <p>선택 시연 · ‘대화 열기’ 뒤에 ‘AI 예시 질문’을 누르면 실제 Solar에 질문합니다. ‘Solar 답변’과 차시 원문을 확인하세요. 기본 퀴즈는 AI를 기다리지 않습니다.</p>
     <p>안내는 청중에게도 보입니다. 발표 중에는 ‘안내 숨기기’를 사용할 수 있어요. 수치는 가상 학생의 응답 예시입니다.</p>
   </dialog>`;
 
