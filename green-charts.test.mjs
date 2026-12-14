@@ -90,3 +90,15 @@ test('같은 시각의 본 퀴즈는 입력 순서를 유지하고 연습·진�
   assert.equal(result.latestChoice, 0);
   assert.equal(result.improved, true);
 });
+
+test('정답 뒤 오답을 선택하면 최신 결과는 보충 대상이고 연습 문제는 집계하지 않는다',()=>{
+  const student = {attempts:[
+    {lesson:2,at:'2026-01-01T00:00:00Z',correct:true,choiceIndex:0},
+    {lesson:2,at:'2026-01-01T00:00:01Z',correct:false,choiceIndex:1},
+    {lesson:2,at:'2026-01-01T00:00:02Z',correct:true,choiceIndex:0,practice:true}
+  ]};
+  const result = attemptInfo(student,{id:2});
+  assert.equal(result.category,2);
+  assert.equal(result.latestChoice,1);
+  assert.equal(result.n,2);
+});

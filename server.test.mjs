@@ -302,7 +302,12 @@ test('실제 학급은 키로 격리되고 학생 링크는 자기 퀴즈 응답
       omitAnswerText=true;const missingAnswerText=await post('/api/lesson-draft',{lesson:2,source:aiSource});assert.equal(missingAnswerText.status,502);assert.equal((await missingAnswerText.json()).code,'answer_text_mismatch');omitAnswerText=false;
       omitSourceRefs=true;const legacyQuotes=await post('/api/lesson-draft',{lesson:2,source:aiSource}).then(r=>r.json());assert.deepEqual(legacyQuotes.draft.sources.map(source=>source.id),[1,2]);omitSourceRefs=false;
       resetRateLimitsForTests();omitSourceRefs=true;badSourceQuotes=true;const badQuotes=await post('/api/lesson-draft',{lesson:2,source:aiSource});assert.equal(badQuotes.status,502);omitSourceRefs=false;badSourceQuotes=false;
-      partialOutput=true;const partial=await post('/api/lesson-draft',{lesson:2,source:aiSource}).then(r=>r.json());assert.equal(partial.draft.origin,'AI 초안 · 일부 원문 보완 · 교사 검토 필요');assert.ok(partial.draft.goal.startsWith('검토 필요'));assert.ok(partial.draft.assessment.options[2].includes('근거가 없어 검토 필요'));partialOutput=false;
+      partialOutput=true;const partial=await post('/api/lesson-draft',{lesson:2,source:aiSource}).then(r=>r.json());assert.equal(partial.draft.origin,'AI 초안 · 일부 원문 보완 · 교사 검토 필요');assert.doesNotMatch(JSON.stringify(partial.draft),/상어|티라노사우루스|근거가 없어 검토 필요/);
+      assert.equal(partial.draft.assessment.question,'먹이사슬의 화살표는 어느 쪽을 향할까요?');
+      assert.equal(partial.draft.assessment.options[partial.draft.assessment.answer],'먹히는 생물 → 먹는 생물');
+      assert.equal(partial.draft.assessment.explanation,aiDraft.sources[0]);
+      assert.notEqual(partial.draft.nextPrompt,partial.draft.supplementProblem);
+      partialOutput=false;
       invalidAnswerText=true;assert.equal((await post('/api/lesson-draft',{lesson:2,source:aiSource})).status,502);invalidAnswerText=false;
       invalidAiShape=true;const invalidShape=await post('/api/lesson-draft',{lesson:2,source:aiSource});assert.equal(invalidShape.status,502);
       resetRateLimitsForTests();timeoutDraft=true;const timed=await post('/api/lesson-draft',{lesson:2,source:aiSource});assert.equal(timed.status,502);assert.equal((await timed.json()).code,'timeout');assert.equal(aiFailure,'timeout');timeoutDraft=false;
@@ -339,6 +344,7 @@ test('실제 학급은 키로 격리되고 학생 링크는 자기 퀴즈 응답
     assert.equal(deniedStudentRoster.status,403);
 
     const customLessons=materials.map((lesson,index)=>({...lesson,title:`재료 ${index+1}`,assessment:{question:`새 문항 ${index+1}`,options:['보기 가','보기 나','보기 다'],answer:index===1?2:0,hint:'이것은 적용한 힌트예요.',explanation:'이것은 적용한 해설이에요.'}}));
+    customLessons[1].draftSources=[{id:40,text:'마지막 문장도 저장됩니다.'}];
     const applied=await post(`/api/classes/${firstCredentials.classId}/materials`,{lessons:customLessons},{'x-class-key':firstCredentials.managementKey});
     assert.equal(applied.status,200);
     const personalized=await post('/api/student/session',{token:firstCredentials.students[0].token}).then(r=>r.json());
@@ -352,8 +358,22 @@ test('실제 학급은 키로 격리되고 학생 링크는 자기 퀴즈 응답
     assert.equal(customCorrect.correct,true);
     assert.equal(customCorrect.explanation,'이것은 적용한 해설이에요.');
 
+    const rosterPath = `/api/classes/${firstCredentials.classId}/roster?lesson=2`;
+    const readTeacherRoster = () => request(rosterPath, {headers:{'x-class-key':firstCredentials.managementKey}}).then(r=>r.json());
+    assert.equal((await request(rosterPath)).status,403);
+    const appliedRoster = await readTeacherRoster();
+    assert.deepEqual(appliedRoster.materials[1].assessment,customLessons[1].assessment);
+    assert.equal(appliedRoster.materials[1].draftSources[0].id,40);
+    assert.equal(appliedRoster.students[1].status,'hint-success');
+    const retry = await post('/api/student/answer',{token:firstCredentials.students[1].token,choiceIndex:1,attemptId:'test_custom_wrong_03'}).then(r=>r.json());
+    assert.equal(retry.correct,false);
+    const latestStudent=(await readTeacherRoster()).students[1];
+    assert.equal(latestStudent.latest.choiceIndex,1);
+    assert.equal(latestStudent.status,'supplement');
     const publicFile=await request('/.private-data/classes.json');
     assert.equal(publicFile.status,403);
+    for (const filename of ['server.mjs','server.test.mjs','package-lock.json']) assert.equal((await request('/'+filename)).status,404);
+    for (const filename of ['app.js','lesson-draft.js','index.html','green-charts.js','service-worker.js','styles.css']) assert.equal((await request('/'+filename)).status,200);
     const stored=await readFile(storePath,'utf8');
     assert.equal(stored.includes(firstCredentials.managementKey),false);
     assert.equal(stored.includes(firstCredentials.students[0].token),false);
