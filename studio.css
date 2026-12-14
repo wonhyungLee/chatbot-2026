@@ -361,3 +361,50 @@ body:not(.demo-student-window):has(#studentView:not(.hidden)){background:linear-
 @media(prefers-reduced-motion:reduce){
   #studentView *,#teacherView *,dialog *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+
+/* A draft stays in the composer so the student can change every word. */
+#chatScreen #drawQuestion{
+ display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:38px;
+ flex:0 0 auto;border:0;border-radius:18px;font-size:13px;font-weight:700;
+ color:#166144;background:#edf7ef;padding:4px 11px 4px 7px;line-height:1;
+}
+#chatScreen #drawQuestion:hover{color:#064d32;background:#daf1e3}
+#chatScreen #drawQuestion[hidden],#chatScreen #questionForm.guessing #drawQuestion,
+#chatScreen #questionForm:has(.send-button:disabled) #drawQuestion{display:none}
+#chatScreen #questionForm.writing #drawQuestion span{display:none}
+#chatScreen #questionForm.writing #drawQuestion{padding:4px 7px}
+#chatScreen #studentQuestion{min-width:0}
+@media(max-width:470px){
+ #chatScreen #drawQuestion span{display:none}
+ #chatScreen #drawQuestion{padding:5px 7px}
+ #chatScreen #questionForm{gap:5px;padding-left:12px}
+}
+#classStudentDialog .detail-question-answer b{margin-inline-end:10px;color:#395a50}
+#classStudentDialog .detail-help button{min-height:36px;padding:7px 12px;font-size:13px}
+#classStudentDialog .detail-alias-edit{margin-top:12px}
+#teacherPanel .classroom-screen.is-split-demo #rosterFocus{display:none}
+#teacherPanel .classroom-screen.focus-roster #canopy{display:none!important}
+#teacherPanel .classroom-screen.focus-roster #classroomSummary{
+ display:flex;gap:6px;margin:6px 0;flex-wrap:wrap;align-items:center;
+}
+#teacherPanel .focus-roster #classroomSummary button.summary-filter{
+ min-height:35px;padding:4px 10px;display:flex;flex:0 0 auto;
+ align-items:center;gap:6px;justify-content:center;border-radius:11px;
+}
+#teacherPanel .focus-roster #classroomSummary button.summary-filter span{font-size:14px}
+#teacherPanel .focus-roster #classroomSummary button.summary-filter i{width:16px;height:16px}
+#teacherPanel .focus-roster .roster-toolbar{margin:6px 0}
+#teacherPanel .focus-roster .roster-table tbody td{height:42px;padding-block:4px}
+#teacherPanel .focus-roster .roster-table thead th{height:34px;padding-block:6px}
+#teacherPanel .focus-roster .classroom-controls-row{padding:7px 10px;gap:7px}
+#teacherPanel .focus-roster #demoPresentationControls{border-top:0;padding-top:0}
+@media(max-height:760px) and (min-width:900px){
+ #teacherPanel .classroom-screen:not(.is-split-demo) .classroom-controls-row{padding:7px 12px;gap:7px}
+ #teacherPanel .classroom-screen:not(.is-split-demo) #demoPresentationControls{padding-top:6px}
+ #teacherPanel .classroom-screen:not(.is-split-demo) #canopy{--ch-size:53px;margin:7px 0}
+ #teacherPanel .classroom-screen:not(.is-split-demo) #classroomSummary{margin:7px 0}
+ #classroomSummary button.summary-filter{min-height:55px;gap:1px 9px;padding:6px 12px}
+ #classroomSummary button.summary-filter span{font-size:18px}
+ #classroomSummary button.summary-filter i{width:27px;height:27px}
+ #teacherPanel .roster-toolbar{margin:6px 0}
+}

@@ -677,7 +677,9 @@ async function answer(req, res) {
   if (dialogue ? !turn : !aboutClass) return json(res, 200, { mode: 'redirect', answer: '나는 생태계와 환경 수업을 도와주는 초록이야. 오늘 배울 차시나 자료 속 개념을 물어봐 줘!', sources: [] });
   if (!sources.length) return json(res, 200, { mode: 'no-evidence', answer: '그 부분은 수업 자료에서 확인하기 어려워. 선생님께 함께 물어볼까? 자료에 나온 예를 골라도 좋아.', sources: [] });
 
-  const fallback = sourceOnlyReply(sources);
+  const fallback = turn?.task==='mystery'
+    ? (turn.guess.found?turn.card.why:turn.card.hint)
+    : sourceOnlyReply(sources);
   const apiKey = process.env.UPSTAGE_API_KEY;
   if (!apiKey) return json(res, 200, { mode: '자료 검색', reason: 'not-configured', answer: fallback, sources });
   if (solarInFlight >= MAX_SOLAR_IN_FLIGHT) return json(res, 200, { mode: '자료 검색', reason: 'concurrency-limit', answer: `${fallback}\n\nSolar 요청이 잠시 많아 자료 검색으로 안내했어요.`, sources });

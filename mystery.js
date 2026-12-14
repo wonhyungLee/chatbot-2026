@@ -77,3 +77,27 @@ export function readGuess(card,text){
   if(!guess)return null;
   return {action:'guess',guess,found:guess===card.answer||card.also.includes(guess)};
 }
+
+// This drafts an editable question. It never sends a request or records activity.
+const starters={
+  frog:'개구리 카드 한 장으로 먹이 두 개를 어떻게 보여 줄까?',
+  net:'먹이 사슬 한 줄로는 왜 부족할까?',
+  hopper:'풀과 개구리 사이에는 누가 있을까?',
+  snake:'개구리에서 뱀으로 왜 화살표를 그어?',
+  grass:'풀에서 메뚜기로 그린 화살표는 무슨 뜻이야?',
+  arrow:'화살표를 반대로 그리면 뭐가 달라져?',
+  sun:'햇빛이 생물에게 영향을 주는데 왜 비생물이야?',
+  water:'연못의 물과 수련은 어떻게 달라?',
+  tree:'숲의 나무를 베면 무엇부터 살펴볼까?',
+  trash:'연못 주변의 쓰레기와 환경은 어떤 관계가 있어?',
+  bottle:'일회용품 줄이기 말고 또 뭘 할 수 있어?'
+};
+export function questionDrafts(lesson){
+  const cards=lessonMysteries(lesson);
+  const ideas=cards.map(card=>starters[card.kind]).filter(Boolean);
+  if(!/연못/u.test(lesson?.examples||'')){
+    const wrong=ideas.indexOf(starters.trash);
+    if(wrong!==-1)ideas[wrong]='쓰레기를 바르게 버리는 것도 생태계를 지키는 일이야?';
+  }
+  return [...new Set([...ideas,'오늘 배울 내용을 예로 들어 줄래?','오늘 첫 활동은 어떻게 시작해?'])];
+}

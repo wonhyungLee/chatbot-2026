@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { lessonMysteries, readGuess } from './mystery.js';
+import { lessonMysteries, readGuess, questionDrafts } from './mystery.js';
 import { mysteryArt } from './mystery-art.js';
 import { planDialogue, readDialogue, solarDialogueRequest } from './dialogue.mjs';
 
@@ -53,4 +53,14 @@ test('아직 추리 중일 때는 답을 노출한 생성 문장을 거르고 �
   assert.equal(reply('개구리','뱀이 맞아.'),null);
   assert.ok(reply('뱀','두 화살표가 만나는 곳을 찾아봐.'));
   assert.ok(reply('개구리','두 화살표가 개구리에게 모여.'));
+});
+test('질문 뽑기는 차시마다 다른 문장을 주고 바뀐 수업에 관계없는 예시는 쓰지 않는다',()=>{
+  const drafts=Array.from(lessons,questionDrafts);
+  assert.equal(new Set(drafts.map(items=>items[0])).size,5);
+  for(const items of drafts){
+    assert.equal(items.length,new Set(items).size);
+    assert.ok(items.every(x=>x.length<=40&&x.endsWith('?')));
+  }
+  assert.doesNotMatch(questionDrafts(lessons[4]).join(' '),/연못/);
+  assert.doesNotMatch(questionDrafts({keySentence:'수학 수업',examples:'직사각형'}).join(' '),/개구리|먹이|생물/);
 });

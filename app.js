@@ -1,4 +1,4 @@
-import { lessonMysteries, readGuess } from './mystery.js';
+import { lessonMysteries, readGuess, questionDrafts } from './mystery.js';
 import { mysteryArt } from './mystery-art.js';
 import { renderCanopy } from './canopy.js';
 import { makeGarden } from './garden.js';
@@ -693,7 +693,7 @@ function followUpIntent(text){
   return '';
 }
 function resetTopic(){
-  leaveMystery();mysteryCursor=0;
+  leaveMystery();mysteryCursor=0;resetQuestionDraft();
   lastTopic='';
   previousExplanation=null;
   previousCoaching=false;
@@ -765,7 +765,7 @@ function mysteryActions(){
 function beginMystery(announce=true){
   const cards=lessonMysteries(lessons[studentState.today-1]);if(!cards.length)return;
   if(announce)addMessage(mysteryCursor?'하나 더 내 줘!':'숲속 수수께끼 해 볼래!','user');
-  markChatInteracted();
+  markChatInteracted();resetQuestionDraft();
   previousExplanation=null;lastTopic='';
   mystery=cards[mysteryCursor++%cards.length];
   const bubble=addMessage(mystery.clue,'bot',{sproutMood:'curious'});
@@ -787,7 +787,16 @@ function mysteryClue(action,prompt){
 function finishGuess(card,guess,solar,label){
   if(card!==mystery)return;
   const show=!guess||guess.found;
-  const fallback=show?card.why:'‘'+guess.guess+'’부터 떠올렸구나. '+card.hint;
+  const clues={
+    frog:{'뱀':'뱀은 사슬의 맨 끝에 있어. 뱀 바로 앞에서 두 먹이를 만나는 생물은 누굴까?',
+      '메뚜기':'메뚜기는 화살표가 출발하는 곳이야. 메뚜기와 애벌레에서 출발해 같은 곳으로 가 볼래?',
+      '애벌레':'애벌레는 먹히는 쪽이야. 애벌레에서 시작한 화살표의 끝에는 누가 있을까?'}
+  };
+  const curriculum=lessons[studentState.today-1].examples||'';
+  const relevant=guess&&curriculum.includes(guess.guess)&&
+    (guess.guess!=='뱀'||/개구리\s*→\s*뱀/u.test(curriculum));
+  const hint=relevant&&clues[card.kind]?.[guess.guess];
+  const fallback=show?card.why:hint||'‘'+guess.guess+'’부터 떠올렸구나. '+card.hint;
   const bubble=addMessage(solar?.answer||fallback,'bot',{sproutMood:show?'happy':'comfort',
     mode:label,...(show?{sourceIndex:studentState.today-1}:{})});
   if(solar)bubble.classList.add('solar-reply');
@@ -796,8 +805,8 @@ function finishGuess(card,guess,solar,label){
   }
   leaveMystery();
   picture(bubble,card,true);
-  previousExplanation={answer:card.why,lessons:[studentState.today],next:solar?.nextQuestion||card.next};
-  lastTopic=card.why;
+  previousExplanation={answer:solar?.answer||card.why,lessons:[studentState.today],next:solar?.nextQuestion||card.next};
+  lastTopic=previousExplanation.answer;
   if(guess){garden.earn('explore');reportDemoActivity('found');}
   else reportDemoActivity('chat');
   const cards=lessonMysteries(lessons[studentState.today-1]);
@@ -808,6 +817,7 @@ function finishGuess(card,guess,solar,label){
 async function onQuestion(question,buttonIntent='') {
   const trimmed = question.trim(); if (!trimmed) return;
   if (questionInFlight) return;
+  if(questionDraft&&chatInput.value===questionDraft)resetQuestionDraft();
   if (hasPersonalInfo(withoutSelfLabel(trimmed))) { markChatInteracted();addMessage('개인정보가 들어 있어 보내지 않았어. 이름이나 연락처를 지우고 다시 질문해 줘!', 'bot'); return; }
   if (trimmed.length > 280) { addMessage('질문을 조금 짧게 줄여서 보내 줘. 280자 안에서 도와줄게!', 'bot'); return; }
   const coaching=coachingSignal(trimmed,lastTopic,previousCoaching);
@@ -877,7 +887,8 @@ async function onQuestion(question,buttonIntent='') {
     reportDemoActivity(generated?(data.continued?'solarFollow':'solar'):mode==='자료 검색'?'search':'noSource');
     const sources=data.sources||[];
     if(playing&&['Solar 답변','자료 검색','no-evidence'].includes(mode)){
-      finishGuess(playing,guess,generated?data:null,generated?status:mode==='자료 검색'?status:'수업 단서');
+      const clueLabel=mode==='자료 검색'&&data.reason!=='grounding-check'?status.replace('자료 검색','수업 단서'):'수업 단서';
+      finishGuess(playing,guess,generated?data:null,generated?status:clueLabel);
       return;
     }
     leaveMystery();
@@ -983,6 +994,7 @@ function handleIntent(intent, prompt = '') {
     addMessage('이제 네가 물어볼래? 한 단어로 시작해도 좋아.','bot',{sproutMood:'wave'});
     setSuggestions(initialSuggestions());document.querySelector('#studentQuestion').focus();return;
   }
+  if(questionDraft)resetQuestionDraft();
   if(intent==='show-help'){helpChoicesExpanded=true;updateStudentHelpPanel();document.querySelector('#studentHelpToggle').focus();return;}
   if(intent==='resume-practice'){
     const practice=[...document.querySelectorAll('.adaptive-review-button:enabled')].at(-1);
@@ -1270,6 +1282,7 @@ function saveDemoPresentationState(){if(!demoPresentationSessionId)return;try{se
 function demoStudentWindowUrl(number,{embedded=false}={}){const url=new URL(location.href);url.search='';url.searchParams.set('today',String(studentState.today));const fragment={'demo-session':demoPresentationSessionId,student:String(number)};if(embedded)fragment['demo-view']='embedded';url.hash=new URLSearchParams(fragment).toString();return url.toString();}
 function setSplitDemoMode(enabled){
   const screen=document.querySelector('.classroom-screen');const panel=document.querySelector('#classroomSplitStudentPanel');const frame=document.querySelector('#demoSplitStudentFrame');if(!screen||!panel||!frame)return;
+  if(screen.classList.contains('focus-roster'))screen.querySelector('#rosterFocus')?.click();
   screen.classList.toggle('is-split-demo',enabled);panel.classList.toggle('hidden',!enabled);
   const button=document.querySelector('#toggleSplitDemo');if(button)button.textContent=enabled?'나란히 닫기':'나란히 시연';
   const navigation=++splitFrameNavigationId;
@@ -1625,11 +1638,21 @@ function renderClassroomPanel(panel){
   const selectedLesson=Math.min(Math.max(1,classroomLessonFilter||Math.max(1,today-1)),5);classroomLessonFilter=selectedLesson;
   panel.innerHTML=`<section class="classroom-screen"><div class="classroom-controls-row"><div class="classroom-today-context"><small>오늘 수업</small><strong>${today}차시</strong></div><label class="classroom-lesson-picker" for="classroomLesson"><span>퀴즈 결과 차시</span><select id="classroomLesson">${lessons.map((lesson,index)=>`<option value="${index+1}" ${index+1===selectedLesson?'selected':''}>${index+1}차시 · ${escapeHTML(lesson.title)}</option>`).join('')}</select></label><label class="classroom-class-picker" for="classroomClassSelect"><span>학급</span><select id="classroomClassSelect"><option value="demo" ${isDemo?'selected':''}>시연 예시 · 6명</option>${classEntries.map(item=>`<option value="${escapeHTML(item.id)}" ${!isDemo&&item.id===entry.id?'selected':''}>${escapeHTML(item.label||'내 학급')}</option>`).join('')}</select></label><div class="classroom-roster-actions"><button id="makeClass" class="class-primary-button" type="button">＋ 내 학급 만들기</button>${!isDemo?'<button id="addStudents" class="class-secondary-button" type="button">학생 추가</button><button id="applyClassMaterials" class="class-secondary-button" type="button">수업 자료 적용</button><button id="refreshClassroom" class="class-secondary-button" type="button">새로고침</button>':''}</div></div><div id="canopy" hidden></div><div class="classroom-summary" id="classroomSummary"></div><div id="liveFilterBar" class="live-filter-bar hidden"></div><div class="roster-toolbar"><div><h3>학생 명단 <span id="rosterSortCaption"></span></h3><p class="roster-result-scope">퀴즈 결과는 ${selectedLesson}차시 자료 기준</p></div><label class="roster-search" for="rosterSearch"><span class="visually-hidden">번호 또는 기기 별칭 검색</span><input id="rosterSearch" type="search" placeholder="번호 또는 별칭" value="${escapeHTML(classroomSearchText)}"/></label></div><div id="classroomRoster" class="classroom-roster" aria-live="polite"></div><details class="classroom-record-note"><summary>기록 보관·제한 안내</summary><p>교사 참고용 익명 기록은 서버 보호 저장소에 보관되며 서버 초기화 시 지워질 수 있어요. 최대 20개 학급, 학급당 80명, 학생별 차시당 20회까지 저장할 수 있어요.</p></details></section>`;
   const toolbar=panel.querySelector('.roster-toolbar');
+  const sizeToggle=document.createElement('button');
+  sizeToggle.id='rosterFocus';sizeToggle.type='button';sizeToggle.className='row-action';
+  sizeToggle.textContent='명단 넓게';sizeToggle.setAttribute('aria-pressed','false');
+  sizeToggle.onclick=()=>{
+    const screen=panel.querySelector('.classroom-screen');
+    const focused=screen.classList.toggle('focus-roster');
+    sizeToggle.setAttribute('aria-pressed',String(focused));
+    sizeToggle.textContent=focused?'새싹 보기':'명단 넓게';
+    flashChange(panel.querySelector('.roster-toolbar'));
+  };
   const sorting=document.createElement('select');sorting.id='rosterOrder';sorting.setAttribute('aria-label','학생 정렬');
   sorting.innerHTML='<option value="priority">도움·보충 먼저</option><option value="number">번호순</option>';
   sorting.value=rosterSort;sorting.onchange=()=>{rosterSort=sorting.value;renderClassroomList();};
   toolbar.insertBefore(sorting,toolbar.querySelector('.roster-search'));
-  const chartHead=panel.querySelector('.roster-toolbar>div');const chartActions=document.createElement('div');chartActions.className='class-chart-actions';chartActions.innerHTML='<button id="toggleClassAnalytics" class="row-action quiet" type="button" aria-expanded="false">학급 분석</button><button id="toggleHelpQuick" class="row-action quiet" type="button" aria-pressed="false" hidden>도움 0</button><button type="button" id="reviewRound" hidden>보충 확인 시작</button><button id="clearRoster" type="button" hidden>초기화</button>';chartHead?.append(chartActions);
+  const chartHead=panel.querySelector('.roster-toolbar>div');const chartActions=document.createElement('div');chartActions.className='class-chart-actions';chartActions.innerHTML='<button id="toggleClassAnalytics" class="row-action quiet" type="button" aria-expanded="false">학급 분석</button><button id="toggleHelpQuick" class="row-action quiet" type="button" aria-pressed="false" hidden>도움 0</button><button type="button" id="reviewRound" hidden>보충 확인 시작</button><button id="clearRoster" type="button" hidden>초기화</button>';chartHead?.append(chartActions);chartActions.prepend(sizeToggle);
   const clearSearch=()=>{classroomStatusFilter='all';classroomSearchText='';panel.querySelector('#rosterSearch').value='';};
   const filterLive=value=>{if(value==='help')clearSearch();classroomLiveFilter=value;renderClassroomList();};
   panel.querySelector('#clearRoster').onclick=()=>{clearSearch();filterLive('all');};
@@ -2024,7 +2047,30 @@ function openLessonPicker() { renderSelects(); updateLessonDialogNote(); documen
 document.querySelector('#suggestedQuestions').addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.intent==='review-lesson'){openSource(Number(button.dataset.lesson)-1);return;}if(button.dataset.intent){handleIntent(button.dataset.intent,button.querySelector('.suggestion-label')?.textContent || button.textContent);return;}if(button.dataset.question)onQuestion(button.dataset.question);});
 const composer=document.querySelector('#questionForm');
 const chatInput=document.querySelector('#studentQuestion');
+const draw=document.querySelector('#drawQuestion');
+let draftIndex=0,questionDraft='';
+function resetQuestionDraft(){
+  if(questionDraft&&chatInput.value===questionDraft){
+    chatInput.value='';composer.classList.remove('writing');
+  }
+  questionDraft='';draftIndex=0;
+  draw.hidden=Boolean(chatInput.value);
+}
+draw.addEventListener('click',()=>{
+  if(questionInFlight||mystery||(chatInput.value&&chatInput.value!==questionDraft))return;
+  const options=questionDrafts(lessons[studentState.today-1]);
+  questionDraft=options[draftIndex++%options.length];
+  chatInput.value=questionDraft;
+  chatInput.dispatchEvent(new Event('input'));
+  chatInput.focus({preventScroll:true});
+  chatInput.setSelectionRange(chatInput.value.length-1,chatInput.value.length-1);
+  draw.title='다른 질문 뽑기';
+  flashChange(draw.querySelector('svg'));
+});
 chatInput.addEventListener('input',()=>{
+  if(chatInput.value!==questionDraft)questionDraft='';
+  draw.hidden=Boolean(chatInput.value&&!questionDraft);
+  if(!chatInput.value)draw.title='질문을 뽑고 내 말로 바꿔 봐';
   const started=Boolean(chatInput.value.trim());
   if(started!==composer.classList.contains('writing')){
     composer.classList.toggle('writing',started);
@@ -2032,7 +2078,7 @@ chatInput.addEventListener('input',()=>{
   }
 });
 document.querySelector('#questionForm').addEventListener('submit',event=>{event.preventDefault();if(questionInFlight)return;const input=document.querySelector('#studentQuestion');const question=input.value.trim();input.value='';
-  composer.classList.remove('writing');
+  composer.classList.remove('writing');questionDraft='';draw.hidden=false;draw.title='질문을 뽑고 내 말로 바꿔 봐';
   if(question){
     document.querySelector('.chat-avatar').innerHTML=garden.face('wave');
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)

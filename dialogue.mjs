@@ -48,7 +48,7 @@ export function planDialogue({dialogue,question,lessons,ranked,followUp,allowed,
     const guide=[
       '학생이 방금 숲속 수수께끼에 답했어. 단서는 “'+card.clue+'”야.',
       guess.found?'학생이 '+card.answer+'을(를) 찾아냈어. 학생이 짚은 대상의 이름을 넣어서 핵심 단서와 어떻게 연결되는지 짧고 생생하게 알려 줘.':
-        '아직 찾는 대상이 아니야. 정답인 '+card.answer+'을(를) 절대 쓰지 마. 학생이 말한 대상과 단서를 비교해서 새로운 힌트 하나로 다시 추리하도록 도와줘. 다음 질문 버튼은 비워 둬.'
+        '아직 찾는 대상이 아니야. '+card.answer+'이라는 낱말은 답에 절대 쓰지 마. 학생이 추측한 이름과 아래 힌트에서 낱말을 골라, 관찰할 점을 묻는 짧은 질문 한 개만 써. 정답 자리는 빈칸으로 남겨. 힌트는 “'+card.hint+'”야. nextQuestion은 비워 둬.'
     ].join(' ');
     return {task:'mystery',focus:focus.index,guide,sources,card,guess};
   }
@@ -117,7 +117,7 @@ export function solarDialogueRequest(turn,question,followUp,drawWeb,model){
     '교재에 나온 내용으로만 답해. 이름, 연락처를 묻거나 지어내지 마. 자료에 없는 생물이나 예측을 만들지 마. 주제 밖 질문이거나 답할 근거가 없으면 answer와 nextQuestion은 빈 문자열, references는 빈 배열로 둬.',
     'answer는 보통 1~2문장 90자 이내. references에는 실제 근거로 사용한 교재 id만 중요도순으로 넣어.',
     'nextQuestion은 학생이 너에게 보낼 질문 버튼이야. 방금 답에서 한 발 더 나아가고, 인용한 자료에서 답을 직접 찾을 수 있는 질문을 학생 말투로 22자 안에 써. 학생의 경험을 묻지 마. 답할 근거가 없으면 빈 문자열로 둬.',
-    turn.sources.some(s=>s.sentence.includes('먹이'))?'화살표가 가리키는 기준은 누가 먹느냐야. 먹히는 생물에서 먹는 생물로 향해. 도망가는 방향이라는 생각은 틀렸어. 틀린 화살표를 재현하지 마. 답과 다음 질문 모두 주어진 화살표만 따라가. 사슬 양 끝을 넘어서는 질문은 피하고, 두 경로를 비교해 봐.':'',
+    turn.task!=='mystery'&&turn.sources.some(s=>s.sentence.includes('먹이'))?'화살표가 가리키는 기준은 누가 먹느냐야. 먹히는 생물에서 먹는 생물로 향해. 도망가는 방향이라는 생각은 틀렸어. 틀린 화살표를 재현하지 마. 답과 다음 질문 모두 주어진 화살표만 따라가. 사슬 양 끝을 넘어서는 질문은 피하고, 두 경로를 비교해 봐.':'',
     turn.outsideChain?'질문한 방향의 화살표가 이 자료에는 없어. 이 경우에는 그 생물에서 어느 방향으로 선이 없어 무엇을 알 수 없는지 설명하고, 실제 보이는 연결을 한 가지 짚어 줘. 추측하거나 다른 생물을 덧붙이지 마. 해당 사슬의 id를 인용해.':'',
     drawWeb?'학생은 답 아래에서 두 화살표가 개구리 하나에 모이는 그림을 봐. 출발점은 각각 메뚜기와 애벌레, 두 화살표의 끝은 같은 개구리야. 학생의 그림이나 카드 수 조건을 반영해 직접 할 동작과 그 까닭을 설명해. 방향을 뒤집어 물으면 어느 쪽이 출발이고 끝인지 바로잡아 줘. 이 그림의 근거가 되는 두 사슬이 나온 자료 id를 포함해.':'',
     turn.guide, followUp
@@ -143,6 +143,8 @@ export function readDialogue(value,turn,question,allowed,checkReply,lessons){
   if(turn.task==='mystery'){
     const namesAnswer=text.replace(/\s/gu,'').includes(turn.card.answer);
     if(namesAnswer!==turn.guess.found || text.length>115)return null;
+    if(!turn.guess.found && (turn.card.also.some(alias=>text.replace(/\s/gu,'').includes(alias))||
+      /정답이야|정답은|맞았어|정확해|참잘했어|맞아[.!]/u.test(text)))return null;
   }
   // The diagram is itself part of the explanation. Include the exact passage
   // supporting both arrows, even when the model cites just the definition.

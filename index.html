@@ -39,7 +39,12 @@
         <section id="studentHelpPanel" class="student-help-panel hidden" aria-live="polite"><button id="studentHelpToggle" type="button" aria-expanded="false">도움 요청</button><div class="student-help-choices hidden"><button type="button" data-help-reason="alone">혼자 할 수 있어요</button><button type="button" data-help-reason="confused">조금 헷갈려요</button><button type="button" data-help-reason="teacher">선생님 도움이 필요해요</button></div><span id="studentHelpStatus"></span></section>
         <div id="chatMessages" class="chat-messages" aria-live="polite" aria-label="대화 내용"></div>
         <nav class="suggested-questions" id="suggestedQuestions" aria-label="다음 질문"></nav>
-        <form id="questionForm" class="question-form"><label class="visually-hidden" for="studentQuestion">초록이에게 직접 물어봐</label><input id="studentQuestion" maxlength="280" placeholder="초록이에게 직접 물어봐" autocomplete="off"/><button class="send-button" type="submit" aria-label="질문 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-7.5 18-3.2-7.4L3 11Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m10.3 13.6 4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></form>
+        <form id="questionForm" class="question-form"><label class="visually-hidden" for="studentQuestion">초록이에게 직접 물어봐</label><input id="studentQuestion" maxlength="280" placeholder="초록이에게 직접 물어봐" autocomplete="off"/><button type="button" id="drawQuestion" aria-label="질문 뽑기" title="질문을 뽑고 내 말로 바꿔 봐">
+          <svg viewBox="0 0 28 28" width="23" height="23" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+            <g transform="rotate(-14 12 15)"><rect x="3" y="5" width="16" height="19" rx="4" fill="#b7ddc7"/></g>
+            <g transform="rotate(10 15 16)"><rect x="8" y="5" width="16" height="20" rx="4" fill="#fff"/><path d="M13.3 12a2.65 2.65 0 1 1 4.2 2.25Q16 15.3 16 16.4M16 19v.1"/></g>
+          </svg><span>질문 뽑기</span>
+        </button><button class="send-button" type="submit" aria-label="질문 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-7.5 18-3.2-7.4L3 11Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m10.3 13.6 4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></form>
         <p class="chat-privacy">질문과 직전 AI 답변을 Solar로 보낼 수 있어요. 실명과 연락처는 빼 주세요.</p><p id="privateLinkStatus" class="private-link-status hidden" aria-live="polite"></p><span id="answerMode" class="mode-badge chat-mode">수업 자료로 안내</span>
       </section>
     </main>
