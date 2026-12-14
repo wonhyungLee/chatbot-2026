@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFile, mkdir, writeFile, rename, chmod } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,8 +38,11 @@ let solarInFlight = 0;
 let classDb = null;
 let classDbWriteQueue = Promise.resolve();
 const apiRateBuckets = new Map();
-const liveSessions = new Map();
-const studentPractices = new Map();
+// Local runs use the existing file store. Each cloud request gets its own transaction.
+const localState = { liveSessions: new Map(), studentPractices: new Map() };
+export const classContext = new AsyncLocalStorage();
+const state = () => classContext.getStore() || localState;
+const clientIp = req => req.clientIp || req.socket.remoteAddress || 'unknown';
 const DEFAULT_CLASS_LESSONS = [
   { title:'생태계의 구성', assessment:{question:'연못의 생태계에서 비생물 요소는 무엇일까요?',options:['개구리','물','수련'],answer:1,hint:'살아 있지 않지만 생물이 살아가는 데 영향을 주는 것을 생각해 봐요.',explanation:'물이 비생물 요소예요. 개구리와 수련은 살아 있는 생물 요소랍니다.'} },
   { title:'먹이 관계', assessment:{question:'풀 → 메뚜기 → 개구리에서 화살표는 어떤 방향을 나타낼까요?',options:['먹히는 쪽에서 먹는 쪽','생물이 도망가는 쪽','생물이 사는 장소 쪽'],answer:0,hint:'화살표 앞의 생물은 누구에게 먹힐까요?',explanation:'화살표는 먹히는 쪽에서 먹는 쪽으로 향해요.'} },
@@ -66,12 +70,14 @@ function limited(ip, bucket, max, windowMs=60_000) {
   valid.push(now);apiRateBuckets.set(key,valid);return true;
 }
 async function getClassDb(){
+  if (classContext.getStore()) return state().db;
   if(classDb)return classDb;
   try{const text=await readFile(CLASS_STORE_PATH,'utf8');const parsed=JSON.parse(text);if(!parsed||typeof parsed!=='object'||!parsed.classes)throw new Error('Invalid private class store');classDb=parsed;}
   catch(error){if(error.code!=='ENOENT')throw error;classDb={version:1,classes:{}};}
   return classDb;
 }
 function persistClassDb(){
+  if (classContext.getStore()) return; // The transaction commits before the response is sent.
   const snapshot=JSON.stringify(classDb);
   classDbWriteQueue=classDbWriteQueue.then(async()=>{
     await mkdir(path.dirname(CLASS_STORE_PATH),{recursive:true,mode:0o700});
@@ -89,6 +95,12 @@ async function getVapidKeyPair(preferredSubject='https://localhost/'){
   if(vapidKeyPair)return vapidKeyPair;
   if(vapidKeyLoad)return vapidKeyLoad;
   vapidKeyLoad=(async()=>{
+    if (classContext.getStore()) {
+      const pair = await state().getOrCreateVapid(() => ({ ...generateVAPIDKeys(), subject: preferredSubject }));
+      setVapidDetails(pair.subject, pair.publicKey, pair.privateKey);
+      vapidKeyPair = pair;
+      return pair;
+    }
     await mkdir(path.dirname(PUSH_KEY_STORE_PATH),{recursive:true,mode:0o700});
     try{await chmod(path.dirname(PUSH_KEY_STORE_PATH),0o700);}catch{}
     try{
@@ -116,7 +128,7 @@ function secureSameOriginPushRequest(req){
 }
 function validSubscription(subscription){return subscription&&typeof subscription==='object'&&validPushEndpoint(subscription.endpoint)&&subscription.keys&&typeof subscription.keys.p256dh==='string'&&/^[A-Za-z0-9_-]{80,100}$/.test(subscription.keys.p256dh)&&typeof subscription.keys.auth==='string'&&/^[A-Za-z0-9_-]{20,32}$/.test(subscription.keys.auth);}
 async function studentPushApi(req,res){
-  if(!limited(req.socket.remoteAddress||'unknown','student-push',60))return json(res,429,{error:'알림 설정을 잠시 후 다시 시도해 주세요.'});
+  if(!limited(clientIp(req),'student-push',60))return json(res,429,{error:'알림 설정을 잠시 후 다시 시도해 주세요.'});
   let body;try{body=await readJsonBody(req,8192);}catch{return json(res,400,{error:'알림 설정 요청을 확인해 주세요.'});}
   const db=await getClassDb();const found=findStudentByToken(db,body.token);if(!found)return json(res,403,{error:'개인 학습 링크를 확인해 주세요.'});
   if(!secureSameOriginPushRequest(req))return json(res,400,{error:'HTTPS로 열린 같은 사이트에서만 푸시 알림을 설정할 수 있어요.'});
@@ -156,7 +168,12 @@ async function sendClassStartPushes(record,live){
     await Promise.all(tasks.slice(index,index+8).map(async({student,subscription})=>{
       try{await pushSender(subscription,message,{TTL:300,urgency:'normal',topic:'class-start',timeout:5000});}
       catch(error){
-      const status=Number(error?.statusCode);if(status===404||status===410){student.pushSubscriptions=(student.pushSubscriptions||[]).filter(item=>item.endpoint!==subscription.endpoint);try{await persistClassDb();}catch{}}
+      const status=Number(error?.statusCode);
+      if(status===404||status===410){
+        if (classContext.getStore()) return state().removeExpired(record.classId, student.number, subscription.endpoint);
+        student.pushSubscriptions=(student.pushSubscriptions||[]).filter(item=>item.endpoint!==subscription.endpoint);
+        try{await persistClassDb();}catch{}
+      }
       }
     }));
   }
@@ -183,7 +200,7 @@ function quizFor(record,lessonIndex){return record.appliedMaterials?.[lessonInde
 function studentSafeMaterials(materials){if(!materials)return null;return materials.map(item=>({...item,assessment:{question:item.assessment.question,options:[...item.assessment.options],hint:item.assessment.hint}}));}
 function statusFor(attempts){if(!attempts.length)return 'not-attempted';const first=attempts[0];if(first.correct)return 'first-correct';if(attempts.some(item=>item.correct))return 'hint-success';return 'supplement';}
 function publicStudent(student,lessonNumber,live){const attempts=student.attempts.filter(item=>item.lesson===lessonNumber);const latest=attempts.at(-1)||null;const liveInfo=live?.participants?.[String(student.number)];let liveStatus={joined:false,state:'not-joined',shared:false,nudge:'none',help:null,helpReason:null,awayCount:0,guardCounts:{injection:0,offTopic:0}};if(liveInfo){const fresh=Date.now()-liveInfo.lastSeenAt<45_000;const hiddenLong=liveInfo.visibility==='hidden'&&liveInfo.hiddenSinceAt&&Date.now()-liveInfo.hiddenSinceAt>=15_000;liveStatus={joined:Boolean(liveInfo.joined),state:!liveInfo.shared?'private':!fresh?'unknown':hiddenLong?'away':liveInfo.visibility==='hidden'?'checking':'viewing',shared:liveInfo.shared,nudge:liveInfo.nudge?.ackedAt?'acknowledged':liveInfo.nudge?.deliveredAt?'delivered':liveInfo.nudge?.sentAt?'sent':'none',help:liveInfo.help?.status||null,helpReason:liveInfo.help?.reason||null,awayCount:liveInfo.shared?liveInfo.awayCount:0,guardCounts:liveInfo.shared?liveInfo.guardCounts:{injection:0,offTopic:0}};}return {number:student.number,followup:Boolean(student.followupByLesson?.[lessonNumber]),attemptCount:attempts.length,status:statusFor(attempts),latest:latest?{choiceIndex:latest.choiceIndex,correct:latest.correct,at:latest.at}:null,history:student.attempts.map(item=>({lesson:item.lesson,choiceIndex:item.choiceIndex,correct:item.correct,at:item.at})),live:liveStatus};}
-function liveSessionFor(classId){const live=liveSessions.get(classId);if(live&&Date.now()>=live.expiresAt){liveSessions.delete(classId);return null;}return live||null;}
+function liveSessionFor(classId){const {liveSessions}=state();const live=liveSessions.get(classId);if(live&&Date.now()>=live.expiresAt){liveSessions.delete(classId);return null;}return live||null;}
 function liveStatusFor(record,live){if(!live)return {active:false};const participants=record.students.map(student=>{const state=live.participants[String(student.number)];if(!state)return {number:student.number,state:'not-joined',shared:false,nudge:'none',help:null,helpReason:null,awayCount:0,guardCounts:{injection:0,offTopic:0}};const fresh=Date.now()-state.lastSeenAt<45_000;const hiddenLong=state.visibility==='hidden'&&state.hiddenSinceAt&&Date.now()-state.hiddenSinceAt>=15_000;const displayState=!state.shared?'private':!fresh?'unknown':hiddenLong?'away':state.visibility==='hidden'?'checking':'viewing';return {number:student.number,state:displayState,shared:state.shared,nudge:state.nudge?.ackedAt?'acknowledged':state.nudge?.deliveredAt?'delivered':state.nudge?.sentAt?'sent':'none',help:state.help?.status||null,helpReason:state.help?.reason||null,awayCount:state.shared?state.awayCount:0,guardCounts:state.shared?state.guardCounts:{injection:0,offTopic:0}};});return {active:true,lesson:live.lesson,startedAt:live.startedAt,expiresAt:live.expiresAt,participants};}
 const PRACTICE_FALLBACKS={
   1:{analogy:'연못을 작은 동네라고 떠올려 봐요. 그곳에는 살아 있는 친구와 살아 있지 않은 환경이 함께 있어요.',question:'물고기가 사는 어항에서 생물이 살아가는 데 영향을 주지만 살아 있지 않은 것은 무엇일까요?',options:['물','물고기','수초'],answer:0},
@@ -227,7 +244,8 @@ function guardCategory(text){const source=String(text||'').normalize('NFKC').rep
 }
 async function countLiveGuard(token,category){if(!category||!token)return;const db=await getClassDb();const found=findStudentByToken(db,token);if(!found)return;const live=liveSessionFor(found.record.classId);const state=live?.participants?.[String(found.student.number)];if(state?.joined&&state.shared)state.guardCounts[category]=Math.min(99,(state.guardCounts[category]||0)+1);}
 async function classApi(req,res,url){
-  const ip=req.socket.remoteAddress||'unknown';
+  const ip=clientIp(req);
+  const {liveSessions, studentPractices}=state();
   if(req.method==='POST'&&url.pathname==='/api/classes'){
     if(!limited(ip,'class-create',8))return json(res,429,{error:'잠시 후 다시 학급을 만들어 주세요.'});
     let body;try{body=await readJsonBody(req,2048);}catch{return json(res,400,{error:'요청 내용을 확인해 주세요.'});}
@@ -255,7 +273,12 @@ async function classApi(req,res,url){
       let body;try{body=await readJsonBody(req,1024);}catch{return json(res,400,{error:'수업 시작 요청을 확인해 주세요.'});}
       if(body.lesson!==record.today)return json(res,409,{error:'실제 오늘 차시와 같은 차시만 시작할 수 있어요.'});
       if(liveSessionFor(classId))return json(res,409,{error:'이미 진행 중인 수업이 있어요.'});
-      const now=Date.now();const live={id:randomBytes(18).toString('base64url'),lesson:record.today,startedAt:now,expiresAt:now+60*60_000,participants:{}};liveSessions.set(classId,live);sendClassStartPushes(record,live).catch(()=>{});return json(res,201,{active:true,lesson:live.lesson,startedAt:live.startedAt,expiresAt:live.expiresAt});
+      const now=Date.now();const live={id:randomBytes(18).toString('base64url'),lesson:record.today,startedAt:now,expiresAt:now+60*60_000,participants:{}};
+      liveSessions.set(classId,live);
+      const notify=()=>sendClassStartPushes(record,live).catch(()=>{});
+      if(classContext.getStore()) state().afterCommit.push(notify);
+      else notify();
+      return json(res,201,{active:true,lesson:live.lesson,startedAt:live.startedAt,expiresAt:live.expiresAt});
     }
     if(req.method==='POST'&&subpath==='live/end'){liveSessions.delete(classId);return json(res,200,{active:false});}
     if(req.method==='GET'&&subpath==='live')return json(res,200,liveStatusFor(record,liveSessionFor(classId)));
@@ -475,7 +498,7 @@ async function readBody(req) {
 }
 
 async function answer(req, res) {
-  const ip = req.socket.remoteAddress || 'unknown';
+  const ip = clientIp(req);
   if (!rateAllowed(ip)) return json(res, 429, { error: '잠시 쉬었다가 다시 질문해 주세요.' });
   let payload;
   try { payload = await readBody(req); }
@@ -526,7 +549,7 @@ async function answer(req, res) {
 function legacyLessonDraftErrorMessage(code){const messages={provider_bad_request:'AI 요청 형식이 유효하지 않아요. 서버 설정을 확인해 주세요.',provider_auth:'AI 인증에 실패했어요. 관리자에게 서버 설정을 확인해 달라고 해 주세요.',provider_rate_limit:'요청 한도에 도달했어요. 잠시 기다렸다가 직접 한 번 재시도해 주세요.',provider_unavailable:'AI 서비스가 일시적으로 사용할 수 없어요. 원문 기반 기본 초안을 이용해 주세요.',provider_http_error:'AI 서비스가 HTTP 오류를 반환했어요. 관리자에게 상태 코드를 알려 주세요.',timeout:'AI 응답이 45초 안에 오지 않았어요. 원문을 줄인 뒤 다시 시도하거나 기본 초안을 이용해 주세요.',connection_error:'AI 연결에 실패했어요. 네트워크를 확인하고 다시 시도해 주세요.',response_truncated:'AI 응답이 토큰 한도에서 잘렸어요. 원문을 줄여 다시 시도해 주세요.',empty_response:'AI 응답 본문이 비어 있어요. 한 번 직접 재시도해 주세요.',invalid_json:'AI 응답 JSON을 해석하지 못했어요. 원문 기본 초안을 이용해 주세요.',invalid_citations:'AI 출처 번호를 확인하지 못했어요. 원문 기본 초안을 이용해 주세요.',citation_text_mismatch:'인용과 원문이 일치하지 않아 적용하지 않았어요. 원문 기본 초안을 이용해 주세요.',answer_text_mismatch:'정답 문구와 정답 보기가 일치하지 않아 적용하지 않았어요.',invalid_answer_index:'정답 인덱스가 보기 범위에 없어 적용하지 않았어요.',invalid_quiz:'3개 보기 형식이 아니어서 적용하지 않았어요.',ungrounded_correct:'정답 보기가 근거로 확인되지 않아 적용하지 않았어요. 원문 기본 초안을 이용해 주세요.',unsafe:'AI 응답에 개인정보 또는 지시문이 감지되어 적용하지 않았어요.'};return messages[code]||'AI 응답을 검증하지 못했어요. 원문 기본 초안을 이용하거나 관리자에게 문의해 주세요.';}
 function lessonDraftErrorMessage(code){const messages={provider_bad_request:'AI 요청 형식이 올바르지 않아요. 원문을 줄이고 서버 구성을 확인해 주세요.',provider_auth:'AI 인증에 실패했어요. 관리자에게 서버 설정을 확인해 달라고 알려 주세요.',provider_rate_limit:'AI 요청 한도에 도달했어요. 잠시 기다린 뒤 한 번 직접 재시도해 주세요.',provider_unavailable:'AI 서비스가 잠시 사용할 수 없어요. 기본 초안을 이용하거나 나중에 다시 시도해 주세요.',provider_http_error:'AI 서비스가 HTTP 오류를 반환했어요. 기본 초안을 이용하거나 관리자에게 문의해 주세요.',timeout:'AI 응답이 45초 안에 오지 않아 중단했어요. 원문을 줄이고 한 번 다시 시도해 주세요.',connection_error:'AI 서비스 연결이 실패했어요. 네트워크를 확인하고 다시 시도해 주세요.',response_truncated:'AI 응답이 길이 제한에서 잘렸어요. 원문을 줄여 다시 시도해 주세요.',empty_response:'AI 응답이 비어 있어요. 한 번 직접 재시도하거나 기본 초안을 이용해 주세요.',invalid_json:'AI의 JSON 응답을 읽지 못했어요. 기본 초안을 이용해 주세요.',invalid_citations:'AI 출처 번호를 확인하지 못했어요. 기본 초안을 이용해 주세요.',citation_text_mismatch:'인용 문장이 원문과 일치하지 않아 초안을 적용하지 않았어요.',answer_text_mismatch:'정답 문구와 정답 보기가 일치하지 않아 초안을 적용하지 않았어요.',invalid_answer_index:'정답 인덱스가 보기 범위를 벗어나 초안을 적용하지 않았어요.',invalid_quiz:'보기 형식이 올바르지 않아 초안을 적용하지 않았어요.',ungrounded_correct:'정답을 원문에서 확인할 수 없어 초안을 적용하지 않았어요.',unsafe:'AI 응답에서 개인정보나 지시문이 발견되어 초안을 적용하지 않았어요.'};return messages[code]||'AI 초안을 확인하지 못했어요. 원문 기반 기본 초안을 이용하거나 관리자에게 문의해 주세요.';}
 async function generateLessonDraft(req,res){
-  const ip=req.socket.remoteAddress||'unknown';if(!limited(ip,'lesson-draft',8))return json(res,429,{error:'초안 생성 요청이 많아요. 잠시 후 다시 시도해 주세요.'});
+  const ip=clientIp(req);if(!limited(ip,'lesson-draft',8))return json(res,429,{error:'초안 생성 요청이 많아요. 잠시 후 다시 시도해 주세요.'});
   let body;try{body=await readJsonBody(req,32_000);}catch{return json(res,400,{error:'붙여넣은 자료를 읽지 못했어요.'});}
   const source=typeof body.source==='string'?body.source.trim():'';const lesson=Number(body.lesson);
   if(!source||source.length>8_000||!validToday(lesson))return json(res,400,{error:'1~5차시와 1~8,000자 원문을 확인해 주세요.'});
@@ -566,13 +589,16 @@ async function generateLessonDraft(req,res){
   finally{clearTimeout(timeout);solarInFlight=Math.max(0,solarInFlight-1);}
 }
 
-export const server = http.createServer(async (req, res) => {
+export async function handleRequest(req, res) {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, { solarConfigured: Boolean(process.env.UPSTAGE_API_KEY), model: MODEL });
   if(req.method==='POST'&&url.pathname==='/api/lesson-draft'){try{return await generateLessonDraft(req,res);}catch{return json(res,500,{error:'AI 초안을 만들지 못했어요. 원문을 확인하고 다시 시도해 주세요.'});}}
   if (url.pathname.startsWith('/api/classes') || url.pathname.startsWith('/api/student/')) {
     try { const response=await classApi(req,res,url);if(response!==null)return response; }
-    catch { return json(res,500,{error:'학급 자료를 저장하거나 불러오지 못했어요. 서버 저장 공간을 확인해 주세요.'}); }
+    catch (error) {
+      if (classContext.getStore()) throw error;
+      return json(res,500,{error:'학급 자료를 저장하거나 불러오지 못했어요. 서버 저장 공간을 확인해 주세요.'});
+    }
   }
   if (req.method === 'POST' && url.pathname === '/api/answer') return answer(req, res);
   if (url.pathname.startsWith('/api/')) return json(res, 404, { error: '요청한 기능을 찾지 못했어요.' });
@@ -586,7 +612,9 @@ export const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': MIME[path.extname(resolved)] || 'application/octet-stream', 'x-content-type-options': 'nosniff', 'cache-control': 'no-cache' });
     res.end(data);
   } catch { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('찾을 수 없는 페이지예요.'); }
-});
+}
+
+export const server = http.createServer(handleRequest);
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   server.listen(PORT, HOST, () => console.log(`Class briefing server listening on ${HOST}:${PORT}`));
