@@ -703,7 +703,7 @@ async function onQuestion(question) {
     typing.parentElement.remove();
     const mode=data.mode;
     const generated=mode==='Solar 답변';
-    const labels={'solar-error':'자료 검색 · Solar 연결 지연 또는 실패','grounding-check':'자료 검색 · 원문으로 확인','not-configured':'자료 검색 · Solar 미설정','concurrency-limit':'자료 검색 · 질문이 몰렸어요'};
+    const labels={'truncated':'자료 검색 · 답변 길이 제한','solar-error':'자료 검색 · Solar 연결 지연 또는 실패','grounding-check':'자료 검색 · 원문으로 확인','not-configured':'자료 검색 · Solar 미설정','concurrency-limit':'자료 검색 · 질문이 몰렸어요'};
     const status=mode==='redirect'?'수업 주제로 안내':mode==='no-evidence'?'자료에서 찾지 못함':
       mode==='자료 검색'?labels[data.reason]||'자료 검색':mode;
     setMode(status);
@@ -718,11 +718,19 @@ async function onQuestion(question) {
     });
     if(generated)bubble.classList.add('solar-reply');
     lastTopic=sources.length?topic:'';
-    const hasWeb=sources.some(source=>source.lessonIndex===3 && /메뚜기/u.test(source.sentence) && /애벌레/u.test(source.sentence) && /개구리/u.test(source.sentence));
-    if(hasWeb && isDefaultLessonField(2,'examples') && (followUp==='arrows'||(!followUp&&/보여|그려|화살표/u.test(topic)))){
+    const hasWeb=sources.some(({sentence})=>/메뚜기\s*→\s*개구리/u.test(sentence) && /애벌레\s*→\s*개구리/u.test(sentence));
+    if(hasWeb && /개구리|애벌레|먹이\s*그물/u.test(topic) && (followUp==='arrows'||(!followUp&&/보여|그려|화살표/u.test(topic)))){
       const diagram=document.createElement('div');
       diagram.className='solar-web';
-      diagram.innerHTML=interactiveFoodWeb('frog');
+      diagram.innerHTML=`<svg viewBox="0 0 322 78" role="img" aria-label="메뚜기에서 개구리로, 애벌레에서 개구리로 향하는 두 화살표">
+        <g fill="#edf2d8"><rect x="6" y="4" width="92" height="31" rx="10"/><rect x="6" y="43" width="92" height="31" rx="10"/></g>
+        <rect x="218" y="21" width="98" height="36" rx="12" fill="#d4edda"/>
+        <g stroke="#43855d" stroke-width="2.5" fill="none" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M109 19 Q155 19 204 34 M195 26 L205 34 L192 37"/>
+          <path d="M109 59 Q155 59 204 44 M192 41 L205 44 L195 52"/>
+        </g>
+        <g fill="#224c34" text-anchor="middle" font-weight="bold" font-size="16" font-family="sans-serif"><text x="52" y="25">메뚜기</text><text x="52" y="65">애벌레</text><text x="267" y="45">개구리</text></g>
+      </svg>`;
       bubble.querySelector('.message-text').after(diagram);
       scrollChatToLatest();
     }

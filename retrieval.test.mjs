@@ -78,6 +78,9 @@ test('Solar에는 근거와 주제만 전달하고 원문과 반대인 화살표
     assert.match(requests[0].messages[0].content,/더 쉽게/);
     assert.equal(JSON.parse(requests[0].messages[1].content).evidence.length,3);
     assert.doesNotMatch(JSON.stringify(requests),/private-test|test-profile/);
+    generated='개구리는 두 가지 먹이를 먹어. 한 줄만 그리면 메뚜기와 애벌레 중 하나가 빠져.';
+    assert.equal((await ask('')).mode,'Solar 답변');
+    assert.match(requests[1].messages[0].content,/화살표 두 개/);
     generated='개구리 → 메뚜기 방향으로 화살표를 그려요.';
     assert.equal((await ask('untrusted-instruction')).reason,'grounding-check');
     assert.doesNotMatch(JSON.stringify(requests),/untrusted-instruction/);
