@@ -1600,7 +1600,15 @@ function receiveDemoPresentationMessage(event){
           pending={id:nudge.id,message:nudge.message};
         }
       }
-      sendDemoToStudent(number,'session-state',{active:true,lesson:studentState.today,targetClientId:clientId,nudge:pending});
+      // 학생을 전환하면 같은 학생도 새 창 ID로 다시 연결된다.
+      const help=state.help;
+      let helpStatus=null;
+      if(help){
+        const owner=clients[help.clientId];
+        if(!owner||Date.now()-owner.at>=7000)help.clientId=clientId;
+        if(help.clientId===clientId)helpStatus=help.status;
+      }
+      sendDemoToStudent(number,'session-state',{active:true,lesson:studentState.today,targetClientId:clientId,nudge:pending,helpStatus});
       saveDemoPresentationState();
     }
     if(number===demoPresentationSelectedStudent)refreshDemoStudentControls();
@@ -1680,6 +1688,9 @@ function ensureDemoStudentChannel(){
     if(message.type==='session-start'||message.type==='session-state'){
       if(message.target&&Number(message.target)!==demoStudentNumber)return;
       if(message.targetClientId && message.targetClientId!==clientId)return;
+      if(message.helpStatus==='requested'||message.helpStatus==='completed'){
+        linkedHelpState={status:message.helpStatus};
+      }
       demoStudentActive=Boolean(message.active??true);studentState.today=Number(message.lesson)||studentState.today;renderStudent();
       setDemoStudentStage(demoStudentActive?`시연 수업 ${studentState.today}차시 · 연결됨`:'대기 중 · 교사 수업 시작을 기다려요.',demoStudentActive);
       if(demoStudentActive){setLiveInvite(true,studentState.today);updateStudentHelpPanel();if(message.nudge)receiveDemoStudentNudge(message.nudge);}
@@ -1717,6 +1728,7 @@ function setDemoStudentStage(text,active){
   document.body.classList.add('demo-student-window');
 }
 function resetDemoStudentChat(){
+  helpChoicesExpanded=false;
   garden.reset();clearThinking();document.querySelector('#activityDialog')?.close();document.querySelector('#sourceDialog')?.close();
   resetTopic();quizLessonIndex=null;summaryCursor=null;quizWaitingRetry=false;
   chatInput.value='';chatInput.dispatchEvent(new Event('input'));

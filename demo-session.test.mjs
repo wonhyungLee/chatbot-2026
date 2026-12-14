@@ -130,3 +130,26 @@ test('나란히 시연의 교사 안내는 선택 학생의 연결된 화면에�
   deliver(progress);
   assert.equal(notices,1);
 });
+
+test('시연 학생이 돌아오면 해당 학생의 도움 요청과 완료 상태만 새 창에 이어진다',async()=>{
+  const {teacher,deliver,replies}=setup();
+  const help=teacher.demoLiveStudents[1].help={status:'requested',reason:'teacher',clientId:'a'};
+  const ready={type:'student-ready',clientId:'b',embedded:true};
+  deliver(ready);
+  assert.equal(replies.at(-1).helpStatus,null);
+  assert.equal(help.clientId,'a');
+  deliver({type:'student-closed',clientId:'a'});
+  deliver(ready);
+  assert.equal(replies.at(-1).helpStatus,'requested');
+  assert.equal(help.clientId,'b');
+  deliver({...ready,studentNumber:2,clientId:'other'});
+  assert.equal(replies.at(-1).helpStatus,null);
+  teacher.activeClassRef='demo';
+  runInNewContext(extract('async function completeStudentHelp(','function openClassDialog('),teacher);
+  await teacher.completeStudentHelp(1,{});
+  assert.equal(replies.at(-1).type,'demo-help-complete');
+  assert.equal(replies.at(-1).targetClientId,'b');
+  deliver({type:'student-closed',clientId:'b'});
+  deliver({...ready,clientId:'c'});
+  assert.equal(replies.at(-1).helpStatus,'completed');
+});
