@@ -588,3 +588,61 @@ body:not(.demo-student-window):has(#studentView:not(.hidden)){background:linear-
   #teacherPanel .prep-toolbar .prep-toolbar-actions button.teacher-tool-button{font-size:12px;letter-spacing:-.04em}
 }
 #teacherPanel #classroomLiveBar:not(.is-demo) .live-start-copy span {max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Separate the lesson being taught from the quiz selected for review. */
+#teacherTodayLabel[hidden] {display:none!important}
+#teacherPanel .classroom-screen .classroom-controls-row .classroom-today-context{
+  min-width:0;max-width:100%;flex:1 1 170px;align-self:stretch;gap:4px;padding:8px 13px;text-align:left
+}
+#teacherPanel .classroom-today-context small{display:block;white-space:nowrap}
+#teacherPanel .classroom-today-context strong{
+  font-size:15px;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere;white-space:normal
+}
+#teacherPanel .classroom-screen .classroom-class-picker{flex:1 1 114px}
+#teacherPanel .classroom-screen .classroom-lesson-picker{flex:1.1 1 166px}
+#teacherPanel .classroom-controls-row label select{min-width:0;max-width:100%}
+#teacherPanel .classroom-controls-row label{grid-template-columns:minmax(0,1fr)}
+#teacherPanel .is-split-demo .classroom-controls-row .classroom-today-context strong{font-size:14px}
+#teacherPanel .roster-toolbar>div:first-child{flex-wrap:wrap}
+#teacherPanel .roster-toolbar button[aria-expanded=true], #teacherPanel #rosterFocus[aria-pressed=true]{
+  color:#08583e;border-color:#b7dfd1;background:#e2f6ed
+}
+#teacherPanel .classroom-screen .roster-result-scope{white-space:nowrap}
+#teacherPanel .classroom-screen .status-pill,#teacherPanel .classroom-screen .summary-filter small{word-break:keep-all;line-height:1.32}
+#teacherPanel .save-state{min-width:0;word-break:keep-all}
+#teacherPanel #openAiDraftTools{color:#075e49;border-color:#b9ddcc;background:#edf9f4}
+#teacherPanel .prep-toolbar-actions button[aria-expanded=true]:not(:disabled){color:white;background:#087456;border-color:#087456}
+#teacherPanel .prep-toolbar-actions button{word-break:keep-all}
+#teacherPanel .editor-savebar button{white-space:nowrap}
+#teacherPanel .classroom-roster-actions #applyClassMaterials:disabled:not(.needs-sync){color:#395d4e;background:#f2f7f5;opacity:1}
+@media(min-width:761px){
+  #teacherPanel .classroom-screen.is-split-demo .classroom-controls-row{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr)}
+}
+@media(max-width:760px){
+  #teacherPanel .classroom-screen .classroom-controls-row .classroom-today-context{
+    flex:1 0 100%;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;padding:7px 10px;min-height:40px
+  }
+  #teacherPanel .classroom-screen .classroom-controls-row .classroom-today-context strong{font-size:14px}
+  #teacherPanel .classroom-screen .classroom-controls-row .classroom-lesson-picker{flex:1.3 1 120px}
+  #teacherPanel .classroom-screen .classroom-controls-row .classroom-class-picker{flex:1 1 94px}
+  #teacherPanel .classroom-screen .classroom-controls-row select{height:40px}
+  #teacherPanel .classroom-screen #classroomSummary button.summary-filter{padding-inline:5px;gap:2px 4px}
+  #teacherPanel .classroom-screen .roster-toolbar>div:first-child{align-items:center;row-gap:6px}
+  #teacherPanel .classroom-screen .roster-toolbar .class-chart-actions{flex-wrap:wrap}
+  #teacherPanel .editor-savebar button{padding-inline:12px}
+}
+@media(max-width:560px){
+  #teacherPanel .classroom-screen:not(.is-split-demo):not(.focus-roster) #classroomSummary{
+    grid-template-columns:repeat(6,minmax(0,1fr));gap:5px
+  }
+  #teacherPanel .classroom-screen:not(.is-split-demo):not(.focus-roster) #classroomSummary button{grid-column:span 2;min-width:0}
+  #teacherPanel .classroom-screen:not(.is-split-demo):not(.focus-roster) #classroomSummary:has(button:nth-child(5):last-child) button:nth-last-child(-n+2){grid-column:span 3}
+  #teacherView #teacherPanel .prep-toolbar .prep-toolbar-actions{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+  #teacherView #teacherPanel .prep-toolbar .prep-toolbar-actions button.teacher-tool-button{grid-column:span 2;letter-spacing:-.025em;font-size:13px;min-height:40px;height:auto}
+  #teacherView #teacherPanel .prep-toolbar .prep-toolbar-actions button:nth-last-child(-n+2){grid-column:span 3}
+}
+@media(max-width:375px){
+  #teacherPanel .classroom-screen #classroomSummary button.summary-filter i{display:none}
+  #teacherPanel .classroom-screen #classroomSummary button.summary-filter{display:flex;flex-direction:column;justify-content:center}
+  #teacherPanel .editor-savebar .save-state{font-size:12px}
+}

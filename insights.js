@@ -67,7 +67,7 @@ function decision(box,state,prefix,demo,body){
       row.append(el('strong',n+'차시 · '+entry.title+' — '+entry.evaluation));
       if(entry.insight){
         const {observation,activity,prompt,check}=entry.insight;
-        row.append(el('p',observation),el('p','다음 활동 · '+activity),el('p','발문 · '+prompt),el('p','관찰 기준 · '+check));
+        row.append(el('p',observation),el('p','다음 활동 · '+activity),el('p','질문 · '+prompt),el('p','관찰 기준 · '+check));
       }
       if(n===selected&&(entry.evidence!==evidence(body)||entry.title!==body.lessons.at(-1).title))
         row.append(el('small','저장한 뒤 수업이나 퀴즈 결과가 바뀌었어요.'));
@@ -133,7 +133,7 @@ export function mountInsight(host,{materials,students,selected,ref,student,usePl
       save.textContent=state.result&&state.include?'평가와 제안 저장':'평가 저장';
     }
     ask.disabled=Boolean(state.controller)||!answered;
-    ask.textContent=state.controller?'분석 중…':state.result?'다시 추천받기':single?'Solar 초안 만들기':'Solar 수업 추천';
+    ask.textContent=state.controller?'분석 중…':state.result?'다시 추천받기':single?'AI 활동 추천':'AI 수업 추천';
     progress.textContent=!answered?'퀴즈 응답 후 추천할 수 있어요.':
       state.controller?'기록 확인 중…':state.error||'';
     progress.hidden=!progress.textContent;
@@ -141,7 +141,7 @@ export function mountInsight(host,{materials,students,selected,ref,student,usePl
     if(!state.result||state.controller)return;
     const summary=state.result;
     const rows=[[single?'관찰 근거':'학급 근거',summary.observation],[single?'다음 활동':'추천 활동',summary.activity],
-      ['교사 발문',summary.prompt],['관찰 기준',summary.check]];
+      ['교사 질문',summary.prompt],['관찰 기준',summary.check]];
     for(const [name,text] of rows){
       const row=el('div');row.append(el('b',name),el('span',text));content.append(row);
     }
@@ -156,7 +156,7 @@ export function mountInsight(host,{materials,students,selected,ref,student,usePl
       keep.append(input,document.createTextNode('제안도 함께 저장'));
       content.append(keep);
     }else{
-      const use=el('button',selected+'차시 초안에 추가','insight-control');
+      const use=el('button',selected+'차시 교안에 반영','insight-control');
       use.onclick=()=>usePlan(summary);
       content.append(use);
     }

@@ -7,7 +7,7 @@ const states = {
   supplement: ['보충', '보충 추천', '#8d4e0a','#fff0d3'],
   reviewed: ['확인', '보충 확인 완료', '#6040a1','#f0e8ff'],
   'first-correct': ['정답','첫 시도 정답', '#096342','#ddf7ea'],
-  'hint-success': ['힌트','힌트 후 성공', '#225489','#e4f1ff'],
+  'hint-success': ['재도전','재도전 정답', '#225489','#e4f1ff'],
   'not-attempted': ['미응시','미응시','#475e6c','#f6fafb']
 };
 function condition(row){

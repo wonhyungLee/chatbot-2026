@@ -50,3 +50,30 @@ test('성취도 필터에 표시하는 수와 해당 목록의 수가 같으며 
   assert.doesNotMatch(filterBar([],'all'),/NaN|Infinity|data-status-filter="reviewed"/);
   assert.match(filterBar([],'reviewed'),/aria-pressed="true" data-status-filter="reviewed"/);
 });
+
+import { materialStatus, quizChoices } from './classroom.js';
+import { lessonDiffers } from './lesson-store.js';
+import { DEFAULT_LESSONS } from './default-lessons.js';
+
+test('교안 적용 상태는 선택한 차시 외의 변경도 반영하고 진행 중에는 잠근다',()=>{
+  const saved=structuredClone(DEFAULT_LESSONS);
+  const roster={materials:structuredClone(saved),today:3,materialsApplied:true,live:{active:false}};
+  const state=()=>materialStatus(roster,saved,lessonDiffers);
+  assert.ok(materialStatus(null,saved,lessonDiffers).disabled);
+  assert.equal(state().label,'적용 완료');
+  assert.equal(state().disabled,true);
+  roster.materialsApplied=false;
+  assert.equal(state().disabled,false);
+  roster.materialsApplied=true;
+  saved[0].assessment.hint='새 힌트';
+  assert.equal(state().label,'학급에 적용');
+  assert.equal(state().changed,true);
+  assert.equal(state().disabled,false);
+  roster.live.active=true;
+  assert.equal(state().disabled,true);
+});
+test('재도전과 첫 시도를 구분하며 힌트를 보았다고 단정하지 않는다',()=>{
+  const byStatus=Object.fromEntries(quizChoices(rows,'all').map(({key,label})=>[key,label]));
+  assert.equal(byStatus['hint-success'],'재도전 정답');
+  assert.equal(byStatus['first-correct'],'첫 시도 정답');
+});

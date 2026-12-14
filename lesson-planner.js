@@ -36,8 +36,8 @@ export function renderPlanner(panel,{sources,view,dataFor,launch,onRestore,curre
   const dayTab=tab('시간표','day'),seriesTab=tab('교과별','subject');
   tabs.append(dayTab,seriesTab);
   const actions=node('div',null,'lp-actions');
-  const ai=button('✦ Solar 계획','lp-ai',()=>open(view.mode,defaults()));
-  const add=button('＋ 수업','lp-primary',()=>open('one',defaults()),'수업 추가');
+  const ai=button('AI로 계획하기','lp-ai',()=>open(view.mode,defaults()));
+  const add=button('수업 추가','lp-primary',()=>open('one',defaults()));
   actions.append(ai,add);
   const classes=node('div',null,'lp-source');classes.append(source,reload);
   top.append(tabs,classes,actions);
@@ -100,7 +100,7 @@ export function renderPlanner(panel,{sources,view,dataFor,launch,onRestore,curre
     if(first.date)view.date=first.date;
     else view.mode='subject';
     if(first.period>6)view.more=true;
-    tell('');draw();toast(saved.length>1?saved.length+'개 수업을 저장했어요.':'저장했어요.');
+    tell('');draw();toast(saved.length>1?'수업 계획 '+saved.length+'개를 저장했어요.':'수업 계획을 저장했어요.');
   }
   function open(mode,initial){
     if(mode==='day')initial={...initial,date:view.date,period:initial.period||1};
@@ -130,14 +130,14 @@ export function renderPlanner(panel,{sources,view,dataFor,launch,onRestore,curre
     if(!readyToStart(row))return open('one',row);
     const demo=view.ref==='demo';
     const text=[current().label,when(row),which(row),row.title].join(' · ');
-    if(!demo&&!window.confirm(text+'\n지금 수업을 시작하고 학생 개인 링크에 알릴까요?'))return;
+    if(!demo&&!window.confirm(text+'\n수업을 시작하고 학생들에게 알림을 보낼까요?'))return;
     execute(async g=>{
       const result=demo?await api.mark(row):await api.start(row,snapshot.materialsAppliedAt);
       if(valid(g))launch(view.ref,demo?result:row,result);
     });
   }
   function restore(){
-    if(!window.confirm('학생 개인 링크를 계획 수업 전 교안으로 되돌릴까요? 수업 기록과 계획은 남아요.'))return;
+    if(!window.confirm('학생들에게 이전 교안을 다시 보여 줄까요? 수업 계획과 기록은 그대로 남아요.'))return;
     execute(async g=>{
       const result=await api.restore(snapshot.materialsAppliedAt);
       if(valid(g)){onRestore(view.ref,result);await load();}
@@ -203,7 +203,7 @@ export function renderPlanner(panel,{sources,view,dataFor,launch,onRestore,curre
     header.append(node('h2',row.title),button('편집','lp-small',()=>open('one',row)));
     host.append(header);
     const body=node('dl');
-    for(const [label,value] of [['목표',row.goal],['핵심',row.keySentence],['도입',row.firstActivity],['활동',row.activity]]){
+    for(const [label,value] of [['목표',row.goal],['핵심 문장',row.keySentence],['첫 활동',row.firstActivity],['활동',row.activity]]){
       if(value)body.append(node('dt',label),node('dd',value));
     }
     if(body.childElementCount)host.append(body);
@@ -211,7 +211,8 @@ export function renderPlanner(panel,{sources,view,dataFor,launch,onRestore,curre
       const quiz=node('details',null,'lp-quiz');
       quiz.append(node('summary','확인 퀴즈'),node('p',row.assessment.question));
       row.assessment.options.forEach((v,i)=>quiz.append(node('div',(i===row.assessment.answer?'✓ ':i+1+'. ')+v,i===row.assessment.answer?'lp-answer':'')));
-      if(row.assessment.explanation)quiz.append(node('p',row.assessment.explanation));
+      if(row.assessment.hint)quiz.append(node('p','힌트 · '+row.assessment.hint));
+      if(row.assessment.explanation)quiz.append(node('p','해설 · '+row.assessment.explanation));
       host.append(quiz);
     }
     const controls=node('div',null,'lp-controls');
@@ -226,16 +227,19 @@ export function renderPlanner(panel,{sources,view,dataFor,launch,onRestore,curre
       controls.append(button('시간표 보기','',()=>{view.date=row.date;view.mode='day';draw();}));
     }
     const ready=readyToStart(row);
-    if(!ready)host.append(node('p','시작하려면 목표·핵심·활동·퀴즈를 채워 주세요.','lp-hint'));
-    const launchButton=button(!ready?'수업 완성하기':snapshot.active?'수업 진행 중':view.ref==='demo'?'시연 시작':'수업 시작','lp-primary',()=>start(row));
+    if(!ready){
+      const missing=[!row.goal&&'목표',!row.keySentence&&'핵심 문장',!(row.firstActivity||row.activity)&&'활동',!row.assessment&&'퀴즈'].filter(Boolean);
+      host.append(node('p','시작 전 입력 · '+missing.join(' · '),'lp-hint'));
+    }
+    const launchButton=button(!ready?'계획 완성하기':snapshot.active?'수업 진행 중':view.ref==='demo'?'시연 시작':'수업 시작','lp-primary',()=>start(row));
     launchButton.disabled=ready&&snapshot.active;
     controls.append(launchButton);host.append(controls);
-    if(row.lastStartedAt)host.append(node('p','최근 진행 · '+schoolDay(row.lastStartedAt).replaceAll('-','.'),'lp-hint'));
+    if(row.lastStartedAt)host.append(node('p','최근 수업 · '+schoolDay(row.lastStartedAt).replaceAll('-','.'),'lp-hint'));
   }
   function draw(){
     const day=view.mode==='day';
     dayTab.setAttribute('aria-pressed',String(day));seriesTab.setAttribute('aria-pressed',String(!day));
-    ai.setAttribute('aria-label',day?'Solar 계획 · 하루 시간표':'Solar 계획 · 교과별 차시');
+    ai.title=day?'하루 시간표 제안받기':'교과별 차시 제안받기';
     const left=node('section',null,'lp-board');
     const aside=node('section',null,'lp-detail');
     const rows=day?byDay(plans,view.date):bySubject(plans,view.subject);
@@ -255,8 +259,8 @@ export function renderPlanner(panel,{sources,view,dataFor,launch,onRestore,curre
     if(selected)detail(aside,selected);
     else{
       const empty=node('div',null,'lp-empty');
-      empty.append(node('span','✦','lp-star'),node('h2',day?shortDate(view.date)+' 시간표':view.subject+' 수업 계획'),
-        button(day?'하루 계획 제안받기':'연속 차시 제안받기','lp-ai',()=>open(view.mode,defaults())));
+      empty.append(node('h2',day?shortDate(view.date)+' 시간표':view.subject+' 수업 계획'),
+        node('p',day?'빈 교시를 눌러 수업을 추가하세요.':'차시를 추가하거나 저장한 교안을 가져오세요.'));
       aside.append(empty);
     }
     const resources=node('section',null,'lp-library');
@@ -272,10 +276,10 @@ export function renderPlanner(panel,{sources,view,dataFor,launch,onRestore,curre
       resources.append(pool);
     }
     const library=node('details');
-    library.append(node('summary','준비한 교안 가져오기'));
+    library.append(node('summary','저장한 교안 가져오기'));
     for(const material of currentMaterials())library.append(button((material.subject||'기타')+' · '+material.title,'',()=>copy(material)));
     resources.append(library);
-    if(snapshot.hasPlanLayer&&!snapshot.active)resources.append(button('이전 교안으로 복귀','lp-revert',restore));
+    if(snapshot.hasPlanLayer&&!snapshot.active)resources.append(button('이전 교안으로 되돌리기','lp-revert',restore));
     aside.append(resources);stage.replaceChildren(left,aside);
   }
   load();

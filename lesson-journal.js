@@ -43,7 +43,7 @@ function showMaterial(body, material) {
   const q=material.assessment;
   if(q?.question && Array.isArray(q.options)){
     const quiz=element('section',null,'journal-quiz');
-    quiz.append(element('h4','이 차시 퀴즈'),element('strong',q.question));
+    quiz.append(element('h4','확인 퀴즈'),element('strong',q.question));
     const choices=element('ol');
     q.options.forEach((value,i)=>{
       const li=element('li',value);
@@ -52,7 +52,7 @@ function showMaterial(body, material) {
     });
     quiz.append(choices);
     if(q.hint)quiz.append(element('p','힌트 · '+q.hint));
-    if(q.explanation)quiz.append(element('p',q.explanation));
+    if(q.explanation)quiz.append(element('p','해설 · '+q.explanation));
     body.append(quiz);
   }
   const extra=element('dl');
@@ -72,25 +72,25 @@ export function renderJournal(panel,{sources,initial,list,read,reuse}){
     <header class="journal-tools">
       <h2>수업 기록</h2>
       <select aria-label="기록 종류와 학급"></select>
-      <input type="search" placeholder="교과·제목 검색" aria-label="전체 기간 교과·제목 검색" />
+      <input type="search" placeholder="교과·제목·차시 검색" aria-label="교과·제목·차시 검색" />
     </header>
     <div class="journal-layout">
       <section class="journal-calendar" aria-label="수업 달력">
         <header><button type="button" aria-label="이전 달">‹</button>
-          <select aria-label="기록이 있는 달"></select><button type="button" aria-label="다음 달">›</button>
+          <select aria-label="기록을 볼 달"></select><button type="button" aria-label="다음 달">›</button>
         </header>
         <div class="journal-week" aria-hidden="true"></div>
         <div class="journal-days"></div>
       </section>
       <section class="journal-results">
-        <header><h3 aria-live="polite"></h3><button type="button" aria-label="검색과 날짜 초기화">전체 보기</button></header>
+        <header><h3 aria-live="polite"></h3><button type="button" title="검색어와 날짜 선택 해제">전체 보기</button></header>
         <div class="journal-list"></div>
       </section>
     </div>
     <dialog aria-labelledby="journal-title">
       <header><div><small></small><h3 id="journal-title"></h3></div><button type="button" aria-label="기록 닫기" autofocus>×</button></header>
       <article tabindex="0"></article>
-      <footer><select aria-label="복사할 차시"></select><button type="button">초안으로 복사</button></footer>
+      <footer><label>복사할 차시<select></select></label><button type="button">초안으로 복사</button></footer>
     </dialog>`;
   panel.replaceChildren(root);
   const find=sel=>root.querySelector(sel);
@@ -101,7 +101,10 @@ export function renderJournal(panel,{sources,initial,list,read,reuse}){
   const today=dayFormat.format(Date.now()), current=today.slice(0,7);
   const kind=()=>sources.find(item=>item.id===source.value)?.kind;
   let rows=[], month=current, period='', request=0, detailRequest=0;
-  for(const item of sources)source.add(new Option(item.label,item.id,false,item.id===initial));
+  for(const item of sources){
+    const label=item.kind==='class'?'학급 · '+item.label:item.label;
+    source.add(new Option(label,item.id,false,item.id===initial));
+  }
   for(const label of '일월화수목금토')find('.journal-week').append(element('span',label));
   for(let i=1;i<=5;i++)slot.add(new Option(i+'차시',String(i-1)));
   find('dialog header button').onclick=()=>dialog.close();
@@ -113,8 +116,8 @@ export function renderJournal(panel,{sources,initial,list,read,reuse}){
   }
   async function openRecord(row){
     const version=++detailRequest;
-    const dateName=kind()==='saved'?'저장':kind()==='demo'?'시연':'수업';
-    find('dialog small').textContent=[dateName,dayLabel(row.day)+' '+row.time,row.subject,slotLabel(row),row.plan?.date&&row.plan.date!==row.day?'계획 '+dayLabel(row.plan.date):''].filter(Boolean).join(' · ');
+    const dateName=kind()==='saved'?'교안 저장':kind()==='demo'?'시연 시작':'수업 시작';
+    find('dialog small').textContent=[dateName,dayLabel(row.day)+' '+row.time,row.subject,slotLabel(row),row.plan?.date&&row.plan.date!==row.day?'예정일 '+dayLabel(row.plan.date):''].filter(Boolean).join(' · ');
     find('#journal-title').textContent=row.title;
     footer.hidden=true;
     body.textContent='불러오는 중…';
@@ -148,7 +151,7 @@ export function renderJournal(panel,{sources,initial,list,read,reuse}){
       button.setAttribute('aria-label',dayLabel(day)+' · '+count+'건');
       button.setAttribute('aria-pressed',String(day===period));
       if(day===today)button.setAttribute('aria-current','date');
-      if(count)button.append(element('small',count>99?'99+':count));
+      if(count)button.append(element('small',count>99?'99+':count+'건'));
       button.onclick=()=>{
         period=period===day?month:day;
         draw();
@@ -165,8 +168,8 @@ export function renderJournal(panel,{sources,initial,list,read,reuse}){
     heading.textContent=title+' · '+visible.length+'건';
     results.replaceChildren();
     if(!visible.length){
-      const empty=kind()==='saved'?'수업 준비에서 교안을 저장하면 여기에 쌓여요.':
-        kind()==='demo'?'시연을 시작하면 여기에 기록돼요.':'수업을 시작하면 여기에 기록돼요.';
+      const empty=kind()==='saved'?'‘교안 편집’에서 저장한 교안이 여기에 표시돼요.':
+        kind()==='demo'?'이 기기에서 시연을 시작하면 기록이 남아요.':'이 학급에서 수업을 시작하면 기록이 남아요.';
       results.append(element('p',rows.length?'조건에 맞는 기록이 없어요.':empty,'journal-empty'));
       return;
     }

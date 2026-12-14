@@ -26,23 +26,23 @@
     </header>
 
     <main id="studentView" class="student-view">
-      <div id="demoStudentStage" class="demo-student-stage hidden" aria-live="polite"><span class="demo-student-stage-title" id="demoStudentLabel">시연 학생 · 01 솔방울</span><span id="demoStudentConnection">대기 중 · 교사 수업 시작을 기다려요.</span><button id="demoStudentOpenChat" class="demo-stage-open-chat hidden" type="button">대화 열기</button></div>
+      <div id="demoStudentStage" class="demo-student-stage hidden" aria-live="polite"><span class="demo-student-stage-title" id="demoStudentLabel">시연 학생 · 01 솔방울</span><span id="demoStudentConnection">수업을 기다리고 있어요.</span><button id="demoStudentOpenChat" class="demo-stage-open-chat hidden" type="button">대화하기</button></div>
       <section id="startScreen" class="start-screen" aria-label="초록이 시작 화면">
         <div class="start-forest" aria-hidden="true"><img src="/forest.svg" alt="" /><span class="sun-motes"></span></div>
         <button type="button" class="garden-key" id="gardenHome" aria-haspopup="dialog"></button>
         <div class="grove-seedlings" aria-hidden="true"><i></i><i></i><i></i></div><div class="start-scene">
           <div class="start-speech">초록이</div>
-          <button id="startChatCharacter" class="hero-sprout" type="button" aria-label="초록이와 대화 시작"></button>
+          <button id="startChatCharacter" class="hero-sprout" type="button" aria-label="초록이와 대화하기"></button>
           <p class="start-lesson" id="startLessonLabel">수업을 불러오는 중…</p>
-          <button class="start-chat-button" id="startChatButton" type="button">시작하기 <span aria-hidden="true">→</span></button>
+          <button class="start-chat-button" id="startChatButton" type="button">대화하기 <span aria-hidden="true">→</span></button>
         </div>
       </section>
 
       <section id="chatScreen" class="chat-screen hidden" aria-label="초록이와 대화">
-        <header class="chat-header"><button id="backStart" class="chat-back" type="button" aria-label="첫 화면으로">←</button><div class="chat-heading"><span class="chat-avatar"></span><span><strong id="chatHeadingName">초록이</strong><small id="chatLessonLabel"><span id="chatLessonNumber">3차시</span><span class="chat-lesson-separator"> · </span><span id="chatLessonTitle" class="chat-lesson-title"></span></small></span></div><button type="button" class="garden-key" id="gardenOpen" aria-haspopup="dialog"></button><button type="button" id="moreTools" aria-controls="chatTools" aria-expanded="false" aria-label="대화 메뉴">•••</button><div id="chatTools" class="chat-header-actions"><button id="openLessonDialog" class="header-action" type="button">수업 바꾸기</button><button id="newStart" class="header-action subtle-action" type="button">새로 시작</button><button id="openTeacherChat" class="header-action teacher-chat-action" type="button">선생님 화면</button></div></header>
-        <section id="liveInviteBanner" class="live-invite hidden" aria-live="polite"><div class="live-invite-sprout" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M31 50V31" stroke="#527c42" stroke-width="5" stroke-linecap="round"/><path d="M31 34C15 34 10 24 12 11c13 0 20 7 19 23Z" fill="#8dbb5d" stroke="#527c42" stroke-width="3"/><path d="M32 28C32 13 41 6 55 7c0 14-8 22-23 21Z" fill="#b9d96f" stroke="#527c42" stroke-width="3"/><circle cx="28" cy="45" r="17" fill="#e8f1c7" stroke="#527c42" stroke-width="3"/><circle cx="22" cy="44" r="2" fill="#36563b"/><circle cx="34" cy="44" r="2" fill="#36563b"/></svg></div><div class="live-invite-copy"><strong id="liveInviteTitle">수업이 시작됐어요</strong><span id="liveInviteText">초록이와 오늘 배울 내용을 살펴봐요.</span></div><label class="share-status-choice"><input id="shareLiveStatus" type="checkbox"/> 화면 표시·주제 밖 안내 횟수 공유</label><button id="joinLiveClass" class="live-join-button" type="button">참여하기</button><button id="enableLiveNotification" class="live-notification-button" type="button">수업 알림 켜기</button><button id="demoOpenChatFromBanner" class="demo-banner-open-chat hidden" type="button">대화 열기</button></section>
+        <header class="chat-header"><button id="backStart" class="chat-back" type="button" aria-label="첫 화면으로">←</button><div class="chat-heading"><span class="chat-avatar"></span><span><strong id="chatHeadingName">초록이</strong><small id="chatLessonLabel"><span id="chatLessonNumber">3차시</span><span class="chat-lesson-separator"> · </span><span id="chatLessonTitle" class="chat-lesson-title"></span></small></span></div><button type="button" class="garden-key" id="gardenOpen" aria-haspopup="dialog"></button><button type="button" id="moreTools" aria-controls="chatTools" aria-expanded="false" aria-label="대화 메뉴">•••</button><div id="chatTools" class="chat-header-actions"><button id="openLessonDialog" class="header-action" type="button">수업 바꾸기</button><button id="newStart" class="header-action subtle-action" type="button">새 대화</button><button id="openTeacherChat" class="header-action teacher-chat-action" type="button">선생님 화면</button></div></header>
+        <section id="liveInviteBanner" class="live-invite hidden" aria-live="polite"><div class="live-invite-sprout" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M31 50V31" stroke="#527c42" stroke-width="5" stroke-linecap="round"/><path d="M31 34C15 34 10 24 12 11c13 0 20 7 19 23Z" fill="#8dbb5d" stroke="#527c42" stroke-width="3"/><path d="M32 28C32 13 41 6 55 7c0 14-8 22-23 21Z" fill="#b9d96f" stroke="#527c42" stroke-width="3"/><circle cx="28" cy="45" r="17" fill="#e8f1c7" stroke="#527c42" stroke-width="3"/><circle cx="22" cy="44" r="2" fill="#36563b"/><circle cx="34" cy="44" r="2" fill="#36563b"/></svg></div><div class="live-invite-copy"><strong id="liveInviteTitle">수업이 시작됐어요</strong><span id="liveInviteText">초록이와 오늘 배울 내용을 살펴봐요.</span></div><label class="share-status-choice"><input id="shareLiveStatus" type="checkbox"/> 수업 창이 보이는지와 다른 주제 안내 횟수 공유</label><button id="joinLiveClass" class="live-join-button" type="button">참여하기</button><button id="enableLiveNotification" class="live-notification-button" type="button">수업 알림 켜기</button><button id="demoOpenChatFromBanner" class="demo-banner-open-chat hidden" type="button">대화하기</button></section>
         <section id="teacherNudgeBanner" class="teacher-nudge hidden" aria-live="assertive"><div class="nudge-sprout" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M31 50V31" stroke="#527c42" stroke-width="5" stroke-linecap="round"/><path d="M31 34C15 34 10 24 12 11c13 0 20 7 19 23Z" fill="#8dbb5d" stroke="#527c42" stroke-width="3"/><path d="M32 28C32 13 41 6 55 7c0 14-8 22-23 21Z" fill="#b9d96f" stroke="#527c42" stroke-width="3"/><circle cx="28" cy="45" r="17" fill="#e8f1c7" stroke="#527c42" stroke-width="3"/><circle cx="22" cy="44" r="2" fill="#36563b"/><circle cx="34" cy="44" r="2" fill="#36563b"/></svg></div><div class="nudge-copy"><strong>선생님 메시지</strong><span id="teacherNudgeText"></span></div><button id="ackTeacherNudge" type="button">확인했어요</button></section>
-        <section id="studentHelpPanel" class="student-help-panel hidden" aria-live="polite"><button id="studentHelpToggle" aria-controls="helpChoices" type="button" aria-expanded="false">도움 요청</button><div id="helpChoices" class="student-help-choices hidden"><button type="button" data-help-reason="alone">혼자 할게요</button><button type="button" data-help-reason="confused">헷갈려요</button><button type="button" data-help-reason="teacher">도와주세요</button></div><span id="studentHelpStatus"></span></section>
+        <section id="studentHelpPanel" class="student-help-panel hidden" aria-live="polite"><button id="studentHelpToggle" aria-controls="helpChoices" type="button" aria-expanded="false">도움 요청</button><div id="helpChoices" class="student-help-choices hidden"><button type="button" data-help-reason="alone">요청 취소</button><button type="button" data-help-reason="confused">헷갈려요</button><button type="button" data-help-reason="teacher">도와주세요</button></div><span id="studentHelpStatus"></span></section>
         <div class="student-chat-controls" id="studentChatControls" data-mode="open">
           <span id="studentChatMode" role="status">자유 대화</span>
           <button id="chatShare" type="button" aria-pressed="false" hidden>선생님과 대화 공유</button>
@@ -55,39 +55,38 @@
             <g transform="rotate(10 15 16)"><rect x="8" y="5" width="16" height="20" rx="4" fill="#fff"/><path d="M13.3 12a2.65 2.65 0 1 1 4.2 2.25Q16 15.3 16 16.4M16 19v.1"/></g>
           </svg><span>질문 뽑기</span>
         </button><button class="send-button" type="submit" aria-label="질문 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-7.5 18-3.2-7.4L3 11Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m10.3 13.6 4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></form>
-        <p class="chat-privacy">질문과 직전 답변은 Solar로 전송될 수 있어. 개인정보는 빼 줘.</p><p id="privateLinkStatus" class="private-link-status hidden" aria-live="polite"></p><span id="answerMode" class="mode-badge chat-mode">수업 자료로 안내</span>
+        <p class="chat-privacy">질문과 직전 답변은 Solar AI에 보낼 수 있어. 이름과 연락처는 빼 줘.</p><p id="privateLinkStatus" class="private-link-status hidden" aria-live="polite"></p><span id="answerMode" class="mode-badge chat-mode">수업 자료로 안내</span>
       </section>
     </main>
 
     <main id="teacherView" class="teacher-view hidden">
       <header class="teacher-topbar">
-        <div class="teacher-logo"><span aria-hidden="true"></span>초록이</div><nav id="teacherMainTabs" class="teacher-main-tabs" aria-label="교사 주요 화면"><button type="button" data-main-panel="classroom" class="active">우리 반</button><button type="button" data-main-panel="planner">수업 계획</button><button type="button" data-main-panel="materials">수업 준비</button><button type="button" data-main-panel="journal">수업 기록</button></nav>
+        <div class="teacher-logo"><span aria-hidden="true"></span>초록이</div><nav id="teacherMainTabs" class="teacher-main-tabs" aria-label="교사 주요 화면"><button type="button" data-main-panel="classroom" class="active">우리 반</button><button type="button" data-main-panel="planner">수업 계획</button><button type="button" data-main-panel="materials">교안 편집</button><button type="button" data-main-panel="journal">수업 기록</button></nav>
         <div class="teacher-top-actions">
           <span class="teacher-today-chip" id="teacherTodayLabel">오늘 · 3차시</span>
           <button id="backStudent" class="teacher-back" type="button">학생 화면</button>
           <details class="teacher-menu" name="teacher-tools">
             <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 4a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>공유</summary>
             <div class="teacher-menu-pop share-options">
-              <button id="copyDemoLink" type="button">일반 링크 복사</button>
-              <p>일반 링크는 기본 예시를 열어요.</p>
-              <p>기록·알림은 명단의 개인 링크를 쓰세요.</p>
+              <button id="copyDemoLink" type="button">예시 수업 링크 복사</button>
+              <p>학급 수업은 ‘우리 반’에서 학생별 링크를 복사하세요.</p>
             </div>
           </details>
           <details class="teacher-menu" name="teacher-tools">
             <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9m4 0h3M4 18h3m4 0h9M4 12h4m4 0h8"/><circle cx="15" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>도구</summary>
             <div class="teacher-menu-pop">
               <button type="button" data-panel-link="plan">40분 운영안</button>
-              <button type="button" data-panel-link="observe">관찰·동료 피드백</button>
-              <button id="exportData" type="button">JSON 내보내기</button>
-              <button id="importTrigger" type="button">JSON 가져오기</button>
+              <button type="button" data-panel-link="observe">수업 관찰 기록</button>
+              <button id="exportData" type="button">교안 내보내기</button>
+              <button id="importTrigger" type="button">교안 가져오기</button>
               <input id="jsonImport" type="file" accept="application/json,.json" hidden/>
-              <p>교안은 이 기기에, 수업 기록은 학급에 저장돼요.</p>
+              <p>이 기기에 저장한 교안 5개를 JSON 파일로 옮깁니다.</p>
             </div>
           </details>
         </div>
       </header>
       <div class="teacher-workspace">
-        <aside class="teacher-nav hidden" aria-label="교사 도구"><button class="teacher-tab active" data-panel="materials" type="button">수업 준비</button><button class="teacher-tab" data-panel="plan" type="button">40분 운영안</button><button class="teacher-tab" data-panel="observe" type="button">관찰·동료 피드백</button></aside>
+        <aside class="teacher-nav hidden" aria-label="교사 도구"><button class="teacher-tab active" data-panel="materials" type="button">교안 편집</button><button class="teacher-tab" data-panel="plan" type="button">40분 운영안</button><button class="teacher-tab" data-panel="observe" type="button">수업 관찰 기록</button></aside>
         <section id="teacherPanel" class="teacher-panel"></section>
       </div>
     </main>
@@ -108,11 +107,11 @@
     </div>
     <div class="outfits" role="group" aria-label="꾸미기 선택"></div>
     <p class="garden-alert" role="alert" hidden></p>
-    <details id="gardenThinking" hidden><summary>내 설명</summary><small>새로 시작하면 사라져.</small><div></div></details>
+    <details id="gardenThinking" hidden><summary>내 설명</summary><small>새 대화를 열면 사라져.</small><div></div></details>
     <div class="garden-tasks" role="group" aria-label="함께 할 일"></div>
     <p class="grove-note">수업마다 하루 한 번씩 · 틀려도 괜찮아!</p>
   </dialog>
-  <dialog id="lessonDialog" class="source-dialog lesson-dialog"><div class="dialog-heading"><div><h2>수업 바꾸기</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="닫기">×</button></div><div class="dialog-controls"><label class="field-label" for="todayLesson">오늘 수업<select id="todayLesson"></select></label><label class="field-label" for="lastLesson">지난 수업<select id="lastLesson"></select></label></div><p class="dialog-note" id="lessonDialogNote">놓친 차시만 순서대로 짧게 살펴봐요.</p><button id="applyLessonChange" class="action-button dark-button dialog-apply" type="button">적용하기</button></dialog>
+  <dialog id="lessonDialog" class="source-dialog lesson-dialog"><div class="dialog-heading"><div><h2>수업 바꾸기</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="닫기">×</button></div><div class="dialog-controls"><label class="field-label" for="todayLesson">오늘 수업<select id="todayLesson"></select></label><label class="field-label" for="lastLesson">어디까지 배웠나요?<select id="lastLesson"></select></label></div><p class="dialog-note" id="lessonDialogNote">놓친 차시만 순서대로 짧게 살펴봐요.</p><button id="applyLessonChange" class="action-button dark-button dialog-apply" type="button">적용하기</button></dialog>
   <dialog id="createClassDialog" class="source-dialog class-create-dialog"><div class="dialog-heading"><div><p class="section-kicker">실제 학급 · 이 기기에 연결</p><h2 id="classDialogTitle">내 학급 만들기</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="닫기">×</button></div><form id="classCreateForm"><label class="field-label" for="classLabelInput">학급 별칭 <small>이 기기에만 저장 · 학생 실명은 쓰지 마세요</small><input id="classLabelInput" maxlength="24" placeholder="예: 월요일 과학 모둠"/></label><label class="field-label" for="classCountInput">학생 인원<input id="classCountInput" type="number" min="1" max="80" value="6" required/></label><p class="dialog-note">번호는 자동 부여돼요. 개인 링크는 한 명씩 전달하세요. 서버에는 익명 결과만 저장돼요.</p><button class="action-button dark-button dialog-apply" type="submit" id="classCreateSubmit">학급 만들기</button></form><p id="classCreateError" class="class-error" aria-live="polite"></p></dialog>
   <dialog id="classStudentDialog" class="source-dialog class-student-dialog"><div class="dialog-heading"><div><p class="section-kicker" id="studentDetailEyebrow">우리 반 · 학생 기록</p><h2 id="studentDetailTitle">1번 학생</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="닫기">×</button></div><nav id="detailPaging" aria-label="학생 이동"></nav><div id="studentDetailContent" class="student-detail-content"></div></dialog>
   <dialog id="liveNudgeDialog" class="source-dialog live-nudge-dialog"><div class="dialog-heading"><div><p class="section-kicker">실제 학급 · 참여 상태 확인</p><h2>학생에게 짧은 안내</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="닫기">×</button></div><form id="liveNudgeForm" class="demo-nudge-form"><label>대상 학생<select id="liveNudgeStudent"></select></label><label>짧은 안내<select id="liveNudgeMessage"><option value="return">잠깐, 초록이와 수업으로 돌아올까요?</option><option value="focus">초록이와 지금 배우는 부분을 같이 살펴봐요.</option></select></label><p id="liveNudgeReason" class="live-nudge-reason"></p><div class="demo-dialog-actions"><button class="row-action quiet" type="button" data-close-dialog>취소</button><button id="liveNudgeSubmit" class="row-action demo-send-button" type="submit">안내 보내기</button></div></form></dialog>
@@ -120,11 +119,11 @@
   <dialog id="activityDialog" class="source-dialog activity-dialog"><div class="dialog-heading"><div><h2>먹이그물 잇기</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="닫기">×</button></div><div id="webActivity" class="web-activity"></div></dialog>
   <dialog id="chatShareDialog" aria-labelledby="shareTitle">
     <form method="dialog">
-      <h2 id="shareTitle">선생님과 공유할까?</h2>
-      <p>지금부터 나눌 질문과 답변 중 최근 6개가 수업 중 선생님께 보여. 공유를 끄면 목록에서 지워져.</p>
+      <h2 id="shareTitle">선생님과 대화를 공유할까?</h2>
+      <p>지금부터 나누는 질문과 답변 중 최근 6쌍이 선생님께 보여. 공유를 끄거나 수업이 끝나면 선생님 화면에서 사라져.</p>
       <div><button value="cancel" autofocus>취소</button><button value="yes">공유 켜기</button></div>
     </form>
   </dialog>
-  <dialog id="sourceDialog" class="source-dialog"><div class="dialog-heading"><div><p class="section-kicker" id="sourceEyebrow">수업 원문</p><h2 id="sourceTitle">자료 출처</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="닫기">×</button></div><div id="sourceBody" class="source-body"></div></dialog>
+  <dialog id="sourceDialog" class="source-dialog"><div class="dialog-heading"><div><p class="section-kicker" id="sourceEyebrow">수업 자료</p><h2 id="sourceTitle">자료 출처</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="닫기">×</button></div><div id="sourceBody" class="source-body"></div></dialog>
 </body>
 </html>

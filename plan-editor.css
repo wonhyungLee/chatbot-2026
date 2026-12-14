@@ -8,7 +8,7 @@
 .pe-dialog header>div{min-width:0}
 .pe-dialog header small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:#53756b;font-weight:600}
 .pe-dialog h2{font-size:21px;line-height:1.45;margin:0;color:#143e34;letter-spacing:-.035em}
-.pe-dialog footer{justify-content:flex-end;border-top:1px solid var(--pe-line)}
+.pe-dialog footer{justify-content:flex-end;flex-wrap:wrap;border-top:1px solid var(--pe-line)}
 .pe-dialog :is(button,input:not([type=checkbox],[type=radio]),select,textarea){min-width:0;min-height:41px;padding:8px 10px;background:white;border:1px solid var(--pe-line);border-radius:11px;color:#183e33;box-shadow:none;letter-spacing:-.02em;font:inherit;font-size:15px;line-height:1.45}
 .pe-dialog :is(input:not([type=checkbox],[type=radio]),select,textarea){display:block;width:100%}
 .pe-dialog :is(input,textarea)::placeholder{color:#748780;opacity:1}
@@ -31,8 +31,9 @@
 .pe-dialog .pe-timing input[type=date]{padding-inline:7px}
 .pe-dialog .pe-ai{padding:13px;border:1px solid #dceee4;border-radius:15px;background:linear-gradient(100deg,#f3fbf5,#eef8f7)}
 .pe-dialog .pe-ai label>span{color:#156349}
-.pe-dialog .pe-ai:has(button){display:flex;align-items:flex-end;gap:10px}
-.pe-dialog .pe-ai label{flex:1}
+.pe-dialog .pe-ai:has(button){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:10px}
+.pe-dialog .pe-notice{display:block;grid-column:1/-1;margin-top:7px;font-size:12px;line-height:1.5;color:#47665a;word-break:keep-all;overflow-wrap:anywhere}
+.pe-dialog .pe-ai .pe-generate{grid-column:2;grid-row:1}
 .pe-dialog .pe-ai .pe-generate{padding-inline:13px;white-space:nowrap}
 .pe-dialog .pe-part{border-top:1px solid var(--pe-line)}
 .pe-dialog .pe-part:last-child{padding-bottom:2px}
@@ -73,8 +74,10 @@
   .pe-dialog .pe-day{grid-template-columns:repeat(2,minmax(0,1fr))}
   .pe-dialog .pe-day label:first-child{grid-column:1/-1}
   .pe-dialog .pe-subject{grid-template-columns:1.2fr 1fr 1fr}
-  .pe-dialog .pe-ai:has(button){flex-direction:column;align-items:stretch}
-  .pe-dialog .pe-ai button{align-self:flex-end}
+  .pe-dialog .pe-ai:has(button){display:block}
+  .pe-dialog .pe-ai .pe-generate{width:100%;margin-top:10px}
+  .pe-dialog .pe-choice-tools{grid-template-columns:minmax(0,1fr) auto auto;word-break:keep-all}
+  .pe-dialog .pe-choice-tools button{padding-inline:7px}
   .pe-dialog .pe-body{padding:10px}
   .pe-dialog :is(header,footer){padding-block:10px}
   .pe-dialog :is(input:not([type=checkbox],[type=radio]),select,textarea){font-size:16px;padding-inline:7px}
@@ -86,4 +89,7 @@
   .pe-dialog .pe-subject{grid-template-columns:1fr 1fr}
   .pe-dialog .pe-subject label:first-child{grid-column:1/-1}
   .pe-dialog .pe-one{grid-template-columns:minmax(143px,1.55fr) minmax(0,1fr)}
+  .pe-dialog footer button{padding-inline:10px;min-width:0}
+  .pe-dialog .pe-choice-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pe-dialog .pe-choice-tools span{grid-column:1/-1}
 }

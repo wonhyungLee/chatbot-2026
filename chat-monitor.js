@@ -1,4 +1,4 @@
-const labels={open:'자유 대화',lesson:'수업 집중',pause:'AI 멈춤'};
+const labels={open:'자유 대화',lesson:'수업 질문만',pause:'AI 일시정지'};
 const clock=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const modeLabel=mode=>labels[mode]||labels.open;
 const last=student=>student.sharing?student.turns?.at(-1)?.at||0:0;
@@ -34,7 +34,7 @@ export function openChatMonitor({number,read,update,alias,valid,source}){
     button.dataset.mode=value;
     return button;
   });
-  const resetHint=node('small','cm-hint','전체 적용 시 개인 설정이 초기화돼요.');
+  const resetHint=node('small','cm-hint','반 전체에 적용하면 학생별 설정이 해제됩니다.');
   resetHint.hidden=true;
   group.append(...modes);
   controls.append(node('strong','','학급 전체'),group,resetHint);
@@ -53,15 +53,15 @@ export function openChatMonitor({number,read,update,alias,valid,source}){
   const title=node('h3');
   const sharing=node('span','cm-sharing');
   const mode=node('select','cm-select');
-  mode.setAttribute('aria-label','개인 설정');
-  const inherit=new Option('학급 설정','inherit');
+  mode.setAttribute('aria-label','학생별 대화 설정');
+  const inherit=new Option('학급 설정 따르기','inherit');
   mode.add(inherit);
   for(const [value,label] of Object.entries(labels))mode.add(new Option(label,value));
   mode.addEventListener('change',()=>apply(chosen,mode.value));
   detail.append(title,sharing,mode);
   const feed=node('div','cm-feed');
   feed.tabIndex=0;feed.setAttribute('role','region');feed.setAttribute('aria-label','공유한 대화');
-  const note=node('small','cm-note','이번 수업에서 공유한 최근 질문 6개와 답변');
+  const note=node('small','cm-note','이번 수업에서 공유한 최근 질문과 답변 최대 6쌍');
   panel.append(detail,feed,note);
   grid.append(sidebar,panel);
   const status=node('p','cm-status','불러오는 중…');status.setAttribute('role','status');
@@ -210,7 +210,7 @@ export function openChatMonitor({number,read,update,alias,valid,source}){
   function apply(n,value){
     if(!guard()||!overview||writing)return;
     if(n===0){
-      if(!resetHint.hidden&&!window.confirm('학급 전체에 적용하고 개인 설정을 초기화할까요?'))return;
+      if(!resetHint.hidden&&!window.confirm('학생별 설정을 해제하고 반 전체에 적용할까요?'))return;
       if(resetHint.hidden&&value===overview.mode)return;
     }
     void sync({n,value});

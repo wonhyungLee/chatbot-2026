@@ -82,7 +82,7 @@ function timing(parent,initial,plans,mode,otherRows=()=>[]){
     });
   }
   const count=choose(periods.slice(0,8),initial.count||(mode==='day'?6:3),'개');
-  if(mode!=='one')field(group,'수업 수',count);
+  if(mode!=='one')field(group,'수업 개수',count);
   return ()=>({
     subject:subject.value,sequence:Number(sequence.value),
     date:mode==='subject'?'':date.value,period:mode==='subject'?null:Number(period.value)||null,
@@ -96,8 +96,8 @@ function quizEditor(parent,assessment,index){
   const question=field(box,'질문',textInput(assessment?.question,400,2));
   const list=el('div','pe-choices');
   const controls=el('div','pe-choice-tools');
-  const add=button('＋ 보기','',()=>{appendChoice('');rows.at(-1).input.focus();});
-  const minus=button('− 보기','',()=>{
+  const add=button('보기 추가','',()=>{appendChoice('');rows.at(-1).input.focus();});
+  const minus=button('보기 삭제','',()=>{
     if(rows.length<=2)return;
     const last=rows.pop();
     last.wrap.remove();
@@ -121,7 +121,7 @@ function quizEditor(parent,assessment,index){
   for(const value of assessment?.options||['',''])appendChoice(value);
   const pair=el('div','pe-pair');box.append(pair);
   const hint=field(pair,'힌트',textInput(assessment?.hint,600,2));
-  const explanation=field(pair,'풀이',textInput(assessment?.explanation,600,2));
+  const explanation=field(pair,'해설',textInput(assessment?.explanation,600,2));
   const omit=el('input');omit.type='checkbox';omit.checked=!assessment;
   const toggle=el('label','pe-check');
   toggle.append(omit,'퀴즈 없이 저장');box.append(toggle);
@@ -184,11 +184,11 @@ export function openPlanEditor({mode='one',initial={},plans=[],suggest,save,remo
   dialog.setAttribute('aria-labelledby','pe-heading');
   const header=el('header'),caption=el('div');
   const title=el('h2');title.id='pe-heading';
-  const heading=single?(initial.id?'수업 편집':'새 수업'):day?'하루 시간표':'교과별 차시';
+  const heading=single?(initial.id?'계획 편집':'수업 추가'):day?'하루 시간표 계획':'교과별 차시 계획';
   title.textContent=heading;
   caption.append(el('small','',source),title);
   const close=button('×','pe-close',()=>dialog.close());
-  close.setAttribute('aria-label','계획 닫기');header.append(caption,close);
+  close.setAttribute('aria-label','수업 계획 닫기');header.append(caption,close);
   const scroll=el('div','pe-scroll');
   const draft=el('fieldset','pe-draft'),preview=el('fieldset','pe-preview');
   preview.hidden=true;scroll.append(draft,preview);
@@ -199,9 +199,14 @@ export function openPlanEditor({mode='one',initial={},plans=[],suggest,save,remo
   const manual=single?lessonEditor(draft,initial,plans,'manual',false):null;
   const readBatch=single?null:timing(draft,initial,plans,mode);
   const ai=el('div','pe-ai');
-  const placeholder=single?'수업 자료나 요청을 넣어 보세요':day?'1교시 국어 글의 요지\n2교시 수학 분수의 나눗셈\n3교시 과학 전기 회로':'분수의 나눗셈을 그림에서 식으로 연결하기';
-  const topic=field(ai,'Solar 요청',textInput(initial.topic,2400,single?2:4,placeholder));
-  const generate=button('✦ Solar 제안','pe-generate',request);
+  const placeholder=single?'수업 주제나 원하는 활동을 적으세요':day?'1교시 국어 글의 요지\n2교시 수학 분수의 나눗셈\n3교시 과학 전기 회로':'분수의 나눗셈을 그림에서 식으로 연결하기';
+  const topic=field(ai,'수업 요청',textInput(initial.topic,2400,single?2:4,placeholder));
+  const notice=el('small','pe-notice','요청 내용과 일정, 관련 수업 제목을 Solar에 보내요. 개인정보는 빼 주세요.');
+  notice.id='pe-notice';
+  topic.setAttribute('aria-describedby',notice.id);
+  ai.append(notice);
+  const generate=button('계획 제안받기','pe-generate',request);
+  generate.setAttribute('aria-describedby',notice.id);
   if(single){ai.append(generate);draft.insertBefore(ai,manual.content);}
   else draft.append(ai);
   const commit=button('저장','pe-save',submit),back=button('이전','',previous);
@@ -225,7 +230,7 @@ export function openPlanEditor({mode='one',initial={},plans=[],suggest,save,remo
   function review(response){
     if(!response?.plans?.length||single&&response.plans.length!==1)throw new Error('제안할 수업이 없어요.');
     preview.replaceChildren();
-    title.textContent=response.mode==='solar'?'Solar 제안':'기본 초안';
+    title.textContent=response.mode==='solar'?'AI 수업 계획 검토':'기본 수업 계획 검토';
     if(response.mode!=='solar'){
       preview.append(el('div','pe-fallback',notes[response.reason]||'기본 자료로 만들었어요.'));
     }
@@ -265,7 +270,7 @@ export function openPlanEditor({mode='one',initial={},plans=[],suggest,save,remo
   function request(){
     const {title:lessonTitle,...base}=single?manual.basic():readBatch();
     const prompt=[lessonTitle?'제목: '+lessonTitle:'',topic.value.trim()].filter(Boolean).join('\n');
-    return run('수업을 구성하고 있어요…',async()=>{
+    return run('수업 계획을 만들고 있어요…',async()=>{
       if(prompt.length>2400)throw new Error('요청을 '+(prompt.length-2400)+'자 줄여 주세요.');
       const response=await suggest({mode,count:1,...base,topic:prompt});
       if(!dialog.open)return;
