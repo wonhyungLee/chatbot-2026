@@ -291,7 +291,15 @@ function showNudgeInChat(message,{demo=false,nudgeId=''}={}){
   bubble.append(caption,sender,text,button,thanks);row.append(character,bubble);const suggestions=document.querySelector('#suggestedQuestions');const suggestionsWereHidden=suggestions?.classList.contains('hidden')||false;if(suggestions)suggestions.classList.add('hidden','nudge-temporarily-hidden');document.querySelector('#chatMessages').append(row);scrollChatToLatest();
   button.addEventListener('click',async()=>{
     button.disabled=true;
-    if(demo){demoStudentChannel?.postMessage({type:'student-ack',sessionId:demoStudentSessionId,studentNumber:demoStudentNumber,nudgeId});finishNudgeReaction(row,nudgeId,suggestions,suggestionsWereHidden);return;}
+    if(demo){
+      if(!demoStudentChannel || !demoStudentClientId){button.disabled=false;return;}
+      demoStudentChannel.postMessage({
+        type:'student-ack',sessionId:demoStudentSessionId,studentNumber:demoStudentNumber,
+        clientId:demoStudentClientId,nudgeId
+      });
+      finishNudgeReaction(row,nudgeId,suggestions,suggestionsWereHidden);
+      return;
+    }
     const acknowledged=await acknowledgeTeacherNudge();if(acknowledged)finishNudgeReaction(row,nudgeId,suggestions,suggestionsWereHidden);else button.disabled=false;
   });
   return row;
@@ -736,6 +744,17 @@ const DEMO_ATTEMPT_SEEDS={
   6:[[1,2]]
 };
 const DEMO_ATTEMPTS=Object.fromEntries(Object.entries(DEMO_ATTEMPT_SEEDS).map(([student,seeds])=>[Number(student),seeds.map(([lesson,choiceIndex],index)=>({lesson,choiceIndex,correct:choiceIndex===DEFAULT_LESSONS[lesson-1].assessment.answer,at:new Date(demoAttemptBase-(seeds.length-index+Number(student))*60_000).toISOString()}))]));
+// 초기 예시의 시각이 거꾸로 생성됐던 시연 탭만 고친다. 이후에 푼 기록은 보존한다.
+function restoreDemoAttempts(number, records) {
+  const seeds = DEMO_ATTEMPT_SEEDS[number];
+  const rows = records.slice(0,40);
+  if (!seeds || seeds.length < 2 || rows.length < seeds.length) return rows;
+  const legacy = seeds.every(([lesson,choice],i) =>
+    rows[i]?.lesson === lesson && rows[i].choiceIndex === choice &&
+    (!i || Date.parse(rows[i-1].at)-Date.parse(rows[i].at) === 60000));
+  if (!legacy) return rows;
+  return rows.map((row,i) => i < seeds.length ? {...row,at:rows[seeds.length-i-1].at} : row);
+}
 function demoRows(lessonNumber){
   return Object.keys(DEMO_ALIASES).map(numberText=>{
     const number=Number(numberText);const history=mainQuizHistory(DEMO_ATTEMPTS[number]||[]).map(attempt=>({...attempt}));const attempts=history.filter(record=>record.lesson===lessonNumber);const status=statusFor(attempts);const followup=attempts.length>0&&status==='supplement'&&Boolean(demoFollowups[`${number}:${lessonNumber}`]);
@@ -959,21 +978,40 @@ function persistPresentationState(){saveDemoPresentationState();renderClassroomL
 function receiveDemoPresentationMessage(event){
   const message=event.data;if(!message||message.sessionId!==demoPresentationSessionId)return;
   const number=Number(message.studentNumber||message.target);if(!Number.isInteger(number)||number<1||number>6)return;
-  if(message.type==='student-ready'){
-    demoPresentationConnected[number]||={};demoPresentationConnected[number][String(message.clientId)]={at:Date.now(),embedded:Boolean(message.embedded)};
-    if(demoLiveActive){demoLiveStudents[number]||={state:'viewing'};const state=demoLiveStudents[number];if(!state.nudge)state.state='viewing';if(state.nudge?.status==='pending')state.nudge.sentToWindow=true;sendDemoToStudent(number,'session-state',{active:true,lesson:studentState.today,nudge:state.nudge?.status==='pending'?{id:state.nudge.id,message:state.nudge.message}:null});saveDemoPresentationState();}
-    if(number===demoPresentationSelectedStudent)refreshDemoStudentControls();renderClassroomList?.();return;
-  }
-  if(message.type==='student-heartbeat'){
-    demoPresentationConnected[number]||={};demoPresentationConnected[number][String(message.clientId)]={at:Date.now(),embedded:Boolean(message.embedded)};
-    if(number===demoPresentationSelectedStudent)refreshDemoStudentControls();return;
+  if(message.type==='student-ready'||message.type==='student-heartbeat'){
+    const clientId=message.clientId;
+    if(!clientId)return;
+    const clients=demoPresentationConnected[number]||={};
+    const known=clients[clientId] && Date.now()-clients[clientId].at<7000;
+    clients[clientId]={at:Date.now(),embedded:Boolean(message.embedded)};
+    if(message.type==='student-heartbeat'&&known)return;
+    if(demoLiveActive){
+      const state=demoLiveStudents[number]||={state:'viewing'};
+      if(!state.nudge)state.state='viewing';
+      const nudge=state.nudge;
+      let pending=null;
+      if(nudge?.status==='pending'){
+        const owner=clients[nudge.targetClientId];
+        if(!owner||Date.now()-owner.at>=7000)nudge.targetClientId=clientId;
+        if(nudge.targetClientId===clientId){
+          nudge.sentToWindow=true;
+          pending={id:nudge.id,message:nudge.message};
+        }
+      }
+      sendDemoToStudent(number,'session-state',{active:true,lesson:studentState.today,targetClientId:clientId,nudge:pending});
+      saveDemoPresentationState();
+    }
+    if(number===demoPresentationSelectedStudent)refreshDemoStudentControls();
+    renderClassroomList?.();return;
   }
   if(message.type==='student-closed'){
     if(demoPresentationConnected[number])delete demoPresentationConnected[number][String(message.clientId)];
     if(number===demoPresentationSelectedStudent)refreshDemoStudentControls();renderClassroomList?.();return;
   }
   if(message.type==='student-ack'){
-    const state=demoLiveStudents[number];if(!state?.nudge||state.nudge.id!==message.nudgeId||state.nudge.status!=='pending'||state.nudge.targetClientId&&state.nudge.targetClientId!==message.clientId)return;
+    const state=demoLiveStudents[number];
+    if(!demoLiveActive||!message.clientId||!state?.nudge||state.nudge.id!==message.nudgeId||
+       state.nudge.status!=='pending'||(state.nudge.targetClientId&&state.nudge.targetClientId!==message.clientId))return;
     state.nudge.status='acknowledged';state.nudge.ackedAt=Date.now();persistPresentationState();return;
   }
   if(message.type==='demo-quiz-answer'){
@@ -998,7 +1036,7 @@ function ensureDemoPresentation(){
   if(!demoPresentationRestored){
     demoPresentationRestored=true;
     const stored=safeParse(sessionStorage.getItem(DEMO_PRESENTATION_KEY),null);
-    if(stored&&/^[a-z0-9-]{12,80}$/i.test(stored.sessionId||'')){demoPresentationSessionId=stored.sessionId;demoPresentationSelectedStudent=Number(stored.selected)||1;demoLiveActive=Boolean(stored.active);demoLiveStudents=stored.students&&typeof stored.students==='object'?stored.students:{};if(stored.attempts)for(const [number,items]of Object.entries(stored.attempts))if(DEMO_ATTEMPTS[number]&&Array.isArray(items))DEMO_ATTEMPTS[number]=items.slice(0,40);}
+    if(stored&&/^[a-z0-9-]{12,80}$/i.test(stored.sessionId||'')){demoPresentationSessionId=stored.sessionId;demoPresentationSelectedStudent=Number(stored.selected)||1;demoLiveActive=Boolean(stored.active);demoLiveStudents=stored.students&&typeof stored.students==='object'?stored.students:{};if(stored.attempts)for(const [number,items]of Object.entries(stored.attempts))if(Object.hasOwn(DEMO_ATTEMPTS,number)&&Array.isArray(items))DEMO_ATTEMPTS[number]=restoreDemoAttempts(number,items);}
     else demoPresentationSessionId=newDemoSessionId();
   }
   if(!demoPresentationChannel&&'BroadcastChannel'in window){demoPresentationChannel=new BroadcastChannel(demoChannelName(demoPresentationSessionId));demoPresentationChannel.addEventListener('message',receiveDemoPresentationMessage);}
@@ -1030,6 +1068,7 @@ function ensureDemoStudentChannel(){
     const message=event.data;if(!message||message.sessionId!==demoStudentSessionId)return;
     if(message.type==='session-start'||message.type==='session-state'){
       if(message.target&&Number(message.target)!==demoStudentNumber)return;
+      if(message.targetClientId && message.targetClientId!==clientId)return;
       demoStudentActive=Boolean(message.active??true);studentState.today=Number(message.lesson)||studentState.today;renderStudent();
       setDemoStudentStage(demoStudentActive?`시연 수업 ${studentState.today}차시 · 연결됨`:'대기 중 · 교사 수업 시작을 기다려요.',demoStudentActive);
       if(demoStudentActive){setLiveInvite(true,studentState.today);updateStudentHelpPanel();if(message.nudge)receiveDemoStudentNudge(message.nudge);}
