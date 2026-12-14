@@ -338,8 +338,8 @@ function scrollChatToLatest() {
 }
 function focusChat() { if (!chatOpen) enterChat(); }
 function updateLessonLabels() {
-  const label = `${studentState.today}차시 · ${lessons[studentState.today - 1].title}`;
-  document.querySelector('#startLessonLabel').textContent = label;
+  document.querySelector('#startScreen .start-speech').textContent=studentState.today+'차시';
+  document.querySelector('#startLessonLabel').textContent=lessons[studentState.today-1].title;
   document.querySelector('#chatLessonNumber').textContent = `${studentState.today}차시`;
   document.querySelector('#chatLessonTitle').textContent = lessons[studentState.today - 1].title;
 }
@@ -405,7 +405,7 @@ function enterChat(event) {
   if (!document.querySelector('#chatMessages').children.length) {
     document.querySelector('#chatScreen').classList.remove('has-interacted');
     document.querySelector('#chatScreen').classList.add('is-first-turn');
-    addMessage(lessonMysteries(lessons[studentState.today-1]).length?'안녕, 숲 탐정! 단서를 같이 볼까?':'안녕! 오늘은 뭐가 궁금해?', 'bot',{sproutMood:'wave'});
+    addMessage(lessonMysteries(lessons[studentState.today-1]).length?'안녕, 숲 탐정!':'안녕! 오늘은 뭐가 궁금해?', 'bot',{sproutMood:'wave'});
     setSuggestions(initialSuggestions());
   }
   updateStudentHelpPanel();
@@ -457,14 +457,18 @@ function setSuggestions(items) {
       panel.className='field-card';
       panel.innerHTML='<div class="field-kicker">숲속 수수께끼</div><h2></h2>'+clueTrail(card)+'<div class="field-buttons"></div>';
       panel.querySelector('h2').textContent=card.clue.replace('둘 다','둘\u00a0다');
-      button.className='take-turn';button.dataset.intent='mystery';button.textContent='내가 맞혀 볼래';
+      button.className='take-turn';button.dataset.intent='mystery';button.textContent='맞혀 볼래';
       const hint=document.createElement('button');
-      hint.type='button';hint.dataset.intent='first-hint';hint.textContent='힌트 보기';
+      hint.type='button';hint.dataset.intent='first-hint';hint.textContent='힌트';
       panel.lastElementChild.append(button,hint);
       nav.append(panel);continue;
     }
     if (item.icon) { const icon = document.createElement('span'); icon.className = 'suggestion-icon'; icon.innerHTML = suggestionIcon(item.icon); button.append(icon); }
-    const label = document.createElement('span'); label.className = 'suggestion-label'; label.textContent = item.label; button.append(label);
+    const label = document.createElement('span'); label.className = 'suggestion-label'; const compact={summary:'복습',goal:'오늘 수업',quiz:'퀴즈',diagnostic:'시작 점검'};
+    const short=item.initial&&nav.closest('.is-first-turn')&&compact[item.intent];
+    label.textContent=short||item.label;
+    if(short){button.setAttribute('aria-label',short+' · '+item.label);button.title=item.label;}
+    button.append(label);
     const arrow = document.createElement('span'); arrow.className = 'suggestion-arrow'; arrow.setAttribute('aria-hidden','true'); arrow.textContent = '›'; button.append(arrow);
     if (item.intent) button.dataset.intent = item.intent;
     if (item.lesson) button.dataset.lesson = String(item.lesson);
@@ -1444,9 +1448,9 @@ function updateStudentHelpPanel(){
   panel.classList.toggle('hidden',!active);if(!active)return;
   const status=document.querySelector('#studentHelpStatus');const choices=panel.querySelector('.student-help-choices');const toggle=document.querySelector('#studentHelpToggle');
   choices?.classList.toggle('hidden',!helpChoicesExpanded);if(toggle){toggle.textContent=helpChoicesExpanded?'도움 선택 닫기':linkedHelpState?.status==='requested'?'도움 요청 보냄 · 선택 변경':'도움 요청';toggle.setAttribute('aria-expanded',String(helpChoicesExpanded));}
-  if(linkedHelpState?.status==='requested')status.textContent='선생님께 요청을 보냈어요. 수업 중 답을 기다려도 괜찮아요.';
-  else if(linkedHelpState?.status==='completed')status.textContent='선생님이 확인했어요. 막힌 부분부터 함께 살펴봐요.';
-  else status.textContent='필요할 때만 눌러 주세요. 요청은 현재 수업 안에서만 보여요.';
+  if(linkedHelpState?.status==='requested')status.textContent='선생님께 보냈어요.';
+  else if(linkedHelpState?.status==='completed')status.textContent='선생님이 확인했어요.';
+  else status.textContent='이 수업에서만 보여요.';
 }
 async function requestStudentHelp(reason){
   helpChoicesExpanded=false;
@@ -1515,35 +1519,35 @@ function hasEmbeddedStudent(number){
 
 // The teacher sees the function relevant to the selected pupil, never a timed script or an answer key.
 const demoActivityTips = new Map([
-  ['start','학생이 ‘대화 열기’를 누르면 추천 질문을 고르거나 직접 질문할 수 있어요.'],
-  ['chat','‘숲속 수수께끼’에 한 단어로 답해 보세요. ‘도움 요청’을 보내면 왼쪽 새싹에 표시돼요.'],
-  ['mystery','학생이 숲속 수수께끼에 자기 말로 답해요. 퀴즈 성취도에는 들어가지 않아요.'],
-  ['found','학생이 그림을 열었어요. 어떤 단서로 알아냈는지 물어보세요.'],
-  ['quiz','본 퀴즈는 최근 답을 기준으로 집계해요. 미응시 학생은 정답률에서 제외해요.'],
-  ['practice','다른 예로 연습하는 동안에는 퀴즈 결과가 바뀌지 않아요.'],
-  ['practiced','연습을 마쳤어요. 본 퀴즈에 다시 답하면 교사 화면에 반영돼요.'],
-  ['review','연습 해설을 보고 본 퀴즈를 다시 풀 수 있어요. 연습은 집계에서 제외해요.'],
-  ['thinking','수업 자료를 확인하고 있어요. AI가 생성한 답에는 ‘Solar 답변’이 표시돼요.'],
-  ['coachingPending','거친 말 대신 필요한 도움을 어떻게 요청할지 함께 생각하고 있어요.'],
-  ['coachingSolar','Solar가 상황에 맞는 표현을 제안했어요. 학생은 아래 질문을 고르거나 직접 다시 쓸 수 있어요.'],
-  ['coachingLocal','학생이 마음을 표현하고 도움을 구할 수 있도록 기본 안내를 보여 주고 있어요.'],
-  ['solar','Solar가 답했어요. 원문으로 근거를 확인하고, 방금 들은 내용을 학생의 말로 되물어 보세요.'],
-  ['solarFollow','Solar가 앞선 설명을 참고해 답했어요. 학생은 이어서 궁금한 점을 직접 쓰거나 추천 질문을 고를 수 있어요.'],
-  ['search','‘자료 검색’은 수업 자료에서 찾은 원문을 보여 줘요.'],
-  ['noSource','자료에서 근거를 찾기 어려우면 수업 주제에 맞는 질문을 다시 골라 주세요.'],
-  ['join','합류 카드로 학생이 오늘 할 일을 자기 말로 정리할 수 있어요.'],
-  ['activity','학생이 연결한 화살표를 보고 방향을 정한 이유를 물어보세요.']
+  ['start','학생 화면에서 ‘대화 열기’를 눌러 보세요.'],
+  ['chat','수수께끼에 한 단어로 답해 보세요.'],
+  ['mystery','자유롭게 답해요. 퀴즈 점수와 무관해요.'],
+  ['found','어떤 단서로 알아냈는지 물어보세요.'],
+  ['quiz','최근 답만 집계해요. 미응시는 제외해요.'],
+  ['practice','연습 중에는 퀴즈 결과가 바뀌지 않아요.'],
+  ['practiced','본 퀴즈에 다시 답하면 결과가 바뀌어요.'],
+  ['review','해설을 보고 본 퀴즈에 다시 도전해요.'],
+  ['thinking','초록이가 수업 자료를 살펴보고 있어요.'],
+  ['coachingPending','도움을 요청하는 표현을 찾고 있어요.'],
+  ['coachingSolar','Solar가 제안한 말로 다시 질문해 보세요.'],
+  ['coachingLocal','마음을 표현하는 방법을 안내했어요.'],
+  ['solar','원문과 비교한 뒤 아이의 설명을 들어 보세요.'],
+  ['solarFollow','앞선 설명을 이어서 답했어요.'],
+  ['search','수업 자료의 원문을 보여 주고 있어요.'],
+  ['noSource','수업에서 본 낱말로 다시 물어보세요.'],
+  ['join','오늘 할 일을 자기 말로 정리해요.'],
+  ['activity','화살표 방향을 정한 이유를 물어보세요.']
 ]);
 function demoTeachingTip(active,connected,state,lesson,selected,rows){
-  if(!active)return '테스트 학생을 고르고 ‘시연 시작’을 누르세요. 실제 학급에는 알림이 가지 않아요.';
+  if(!active)return '‘시연 시작’을 누르세요. 실제 학급 알림은 없어요.';
   if(!connected)return '선택한 학생 화면에 연결하고 있어요. 연결이 늦어지면 나란히 시연을 다시 열어 주세요.';
-  if(state.help?.status==='requested')return '느낌표가 뜬 새싹을 눌러 보세요. 학생과 함께 살펴본 뒤 ‘도움 완료’를 누르세요.';
-  if(state.nudge?.status==='pending')return '학생이 ‘확인했어요’를 누르면 명단에 ‘학생 확인 완료’가 표시돼요.';
-  if(state.activity==='ack')return '학생이 안내를 확인했어요. 명단의 ‘상세’에서 학습 기록을 볼 수 있어요.';
-  if(state.activity==='helped')return '도움 요청을 확인했다는 메시지가 학생의 채팅창에 전달돼요.';
+  if(state.help?.status==='requested')return '느낌표 새싹을 살펴본 뒤 ‘도움 완료’를 누르세요.';
+  if(state.nudge?.status==='pending')return '답이 오면 ‘학생 확인 완료’로 바뀌어요.';
+  if(state.activity==='ack')return '안내를 확인했어요. ‘상세’에서 기록을 보세요.';
+  if(state.activity==='helped')return '학생에게 도움 확인을 알렸어요.';
   if(state.activity==='correct'||state.activity==='incorrect'){
     if(lesson!==selected)return `학생이 ${lesson}차시 문제에 답했어요. ‘퀴즈 결과 차시’에서 ${lesson}차시를 고르세요.`;
-    if(state.activity==='incorrect')return '학생이 ‘다르게 설명해 줘’로 연습할 수 있어요. ‘상세’에서 어떤 답을 골랐는지 확인하세요.';
+    if(state.activity==='incorrect')return '‘상세’에서 고른 답을 먼저 살펴보세요.';
     const answered=rows.filter(row=>row.latest);
     const right=answered.filter(row=>row.latest.correct).length;
     const score=answered.length?`응답 ${answered.length}명 중 ${right}명 정답(${Math.round(right*100/answered.length)}%). `:'';
@@ -1685,7 +1689,7 @@ function ensureDemoStudentChannel(){
     if(message.type==='session-end'){
       demoStudentActive=false;linkedHelpState=null;setLiveInvite(false);updateStudentHelpPanel();resetDemoStudentChat();setDemoStudentStage('시연이 끝났어요 · 다음 시작을 기다려요.',false);return;
     }
-    if(message.type==='demo-help-complete'&&(!message.targetClientId||message.targetClientId===clientId)){linkedHelpState={status:'completed'};updateStudentHelpPanel();addMessage('선생님이 도움 요청을 확인했어요. 초록이와 한 걸음씩 해 볼게요.','bot',{sproutMood:'comfort'});}
+    if(message.type==='demo-help-complete'&&(!message.targetClientId||message.targetClientId===clientId)){linkedHelpState={status:'completed'};updateStudentHelpPanel();addMessage('선생님이 확인했어. 같이 해 보자!','bot',{sproutMood:'comfort'});}
     if(message.type==='student-nudge'&&Number(message.target)===demoStudentNumber&&(!message.targetClientId||message.targetClientId===clientId)){receiveDemoStudentNudge(message.nudge);}
   });
   demoStudentCloseHandler=()=>{try{demoStudentChannel?.postMessage({type:'student-closed',sessionId:demoStudentSessionId,studentNumber:demoStudentNumber,clientId});demoStudentChannel?.close();}catch{}};
@@ -1703,8 +1707,8 @@ function setDemoStudentStage(text,active){
   document.querySelector('#startLessonLabel').textContent=active?`${studentState.today}차시 수업에 참여해요`:'교사 수업 시작을 기다려요';
   if(isDemoStudentEmbedded){
     document.querySelector('#startChatButton').textContent='대화 열기';
-    document.querySelector('#startLessonLabel').textContent=active?`${studentState.today}차시 · ${lessons[studentState.today-1].title}`:'선생님이 수업을 열면 시작해요';
-    document.querySelector('.start-speech').textContent=active?'수업이 시작됐어! 같이 해 볼까?':'안녕! 나는 초록이야.';
+    document.querySelector('#startLessonLabel').textContent=active?lessons[studentState.today-1].title:'수업을 기다리고 있어요';
+    document.querySelector('.start-speech').textContent=active?studentState.today+'차시':'초록이';
     document.querySelector('#startChatCharacter').disabled=!active;
   }
   document.querySelector('#gardenHome').classList.toggle('hidden',!active);

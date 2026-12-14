@@ -110,3 +110,32 @@ test('교사 확인과 재도전 기록을 구분해 개인과 학급에 각각 
   assert.equal(individual.read(JSON.stringify({...mock(individual),activity})),null);
   assert.ok(whole.read(JSON.stringify({...mock(whole),activity,prompt:'화살표가 어디를 가리키나요'})));
 });
+
+test('재도전한 2차시 포트폴리오에서 교사용 서술과 따옴표를 쓴 발문을 허용한다',()=>{
+  const cardLesson={...prior,firstActivity:'풀, 메뚜기, 개구리, 뱀 그림 카드를 순서대로 놓아요.'};
+  const body={mode:'portfolio',selected:2,lessons:[cardLesson],results:[{...retry,id:2}]};
+  const plan=planLearning(body,allowed);
+  const fact=mock(plan).observation;
+  const draft={
+    observation:'“'+fact.slice(0,-1)+'”',
+    activity:'2차시 그림 카드 4장을 나누어 주고 학생이 직접 먹이사슬을 그리도록 하세요.',
+    prompt:'“메뚜기에서 개구리로 화살표를 그린 까닭은 뭘까?”',
+    check:'먹히는 쪽에서 먹는 쪽으로 화살표를 그리고 도움 없이 그 까닭을 설명하는지 관찰하세요.'
+  };
+  const read=changes=>plan.read(JSON.stringify({...draft,...changes}));
+  const result=read({});
+  assert.equal(result?.observation,fact);
+  assert.equal(result?.activity,'이번 차시 그림 카드 네 장을 나누어 주고 학생이 직접 먹이사슬을 그리도록 하세요.');
+  assert.equal(result?.prompt,'메뚜기에서 개구리로 화살표를 그린 까닭은 뭘까?');
+  for(const changes of [
+    {activity:'가상별 학생에게 카드를 주고 먹이사슬을 그리게 하세요.'},
+    {activity:'그림 카드 5장으로 먹이사슬을 그려요.'},
+    {activity:'다음 3차시 먹이사슬을 그려요.'},
+    {activity:'학생 4명이 먹이사슬을 그려요.'},
+    {prompt:'“개구리에서 메뚜기로 화살표를 그린 까닭은 뭘까?”'},
+    {prompt:'뱀은 누가 먹나요?'},{observation:fact.replace('2차시','1차시')},
+    {observation:fact.replace('다시 풀어','처음부터')}
+  ])assert.equal(read(changes),null,JSON.stringify(changes));
+  const noList=planLearning({...body,lessons:[prior]},allowed);
+  assert.equal(noList.read(JSON.stringify(draft)),null);
+});

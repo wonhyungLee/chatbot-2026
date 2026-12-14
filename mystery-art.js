@@ -4,6 +4,10 @@ const dot=(x,y,r,color)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${color}"/>
 const oval=(x,y,rx,ry,color)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${color}"/>`;
 const shape=(fill,d)=>`<path fill="${fill}" d="${d}"/>`;
 const line=(stroke,width,d)=>`<path fill="none" stroke="${stroke}" stroke-width="${width}" d="${d}"/>`;
+// Use a small reflected highlight and a shaded rim even at icon scale.
+const bead=(x,y,r,rim,base,light)=>dot(x,y,r,rim)+dot(x-r*.05,y-r*.11,r*.9,base)+
+  oval(x-r*.14,y-r*.38,r*.64,r*.45,light)+
+  line('#ffffffb5',r*.12,`M${x-r*.6} ${y-r*.45}q${r*.14} ${-r*.22} ${r*.44} ${-r*.25}`);
 const ink='#183e40',cream='#fffdeb';
 const eye=(x,y,r=2.8)=>dot(x,y,r,ink)+dot(x+.7,y-.85,r*.32,'white');
 const smile=(x,y,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})">${line(ink,2.2,'M-4 0Q0 5 4 0')}</g>`;
@@ -27,7 +31,7 @@ const mystery=shape('#226264','M40 58C25 51 30 33 42 30 42 5 80 2 85 26 100 28 1
 const scenes=new Map([
   ['frog',oval(43,54,10,9,'#54ad58')+oval(83,54,10,9,'#54ad58')+
     shape('#6cbf52','M40 34C33 6 57 7 61 18h5C84 0 93 24 86 34 103 75 20 75 40 34')+
-    oval(63,40,28,21,'#a3df58')+oval(63,52,18,10,'#f3f6ab')+
+    oval(63,40,28,21,'#9cd957')+oval(61,35,24,14,'#b5e773')+oval(63,52,18,10,'#f3f6ab')+
     [47,79].map(x=>dot(x,25,13,'#a3df58')+dot(x,25,9,cream)+eye(x,25,5.8)).join('')+
     oval(44,41,5,3,'#ffab83')+oval(82,41,5,3,'#ffab83')+smile(63,38,1.65)+
     dot(60,33,1,'#53954f')+dot(66,33,1,'#53954f')+
@@ -40,7 +44,7 @@ const scenes=new Map([
   ['hopper',line('#4a8955',3,'M63 50 47 30 35 62h-6m36-16 4 17h6m-19-16-5 17h6M71 24 59 9m21 14 9-16')+
     dot(59,9,2.7,'#4a8955')+dot(89,7,2.7,'#4a8955')+
     shape('#5eb157','M77 32Q70 58 32 48 49 21 77 32')+shape('#aedd5d','M67 36Q53 46 32 48 48 28 67 36')+
-    line('#dafa88',2.5,'M46 40l10-4')+dot(75,31,17,'#a2db68')+face(76,29,.94)+
+    line('#dafa88',2.5,'M46 40l10-4')+bead(75,31,17,'#60b74c','#9ddc61','#bde976')+face(76,29,.94)+
     line('#73b544',5,'M56 48 45 36 35 60')],
   ['sun',Array.from({length:10},(_,i)=>`<g transform="rotate(${i*36} 63 36)">${line('#ffb339',4.6,'M63 7v5')}</g>`).join('')+
     dot(63,36,21,'#ffb135')+dot(63,34,20,'#ffdc5c')+line('#fff3a8',3,'M49 28q3-7 12-9')+face(63,36)],
@@ -77,13 +81,13 @@ export function mysteryArt(kind, revealed=false){
 // in the accessibility tree or a concealed image.
 const caterpillar=line('#97653d',2.6,'M74 24l-7-13m14 13 6-13')+
   dot(67,11,3,'#ff9259')+dot(87,11,3,'#ff9259')+
-  [0,1,2,3].map((i)=>dot(36+i*11,48+3*Math.cos(i*2),11,i%2?'#f2a337':'#ffce52')+
+  [0,1,2,3].map((i)=>bead(36+i*11,48+3*Math.cos(i*2),11,'#dc8639',i%2?'#f3a335':'#ffcb52',i%2?'#ffc04d':'#ffe28e')+
     oval(34+i*11,59+2*Math.cos(i*2),4,3,'#9e663f')).join('')+
-  dot(78,35,18,'#ffae46')+dot(79,32,16,'#ffda74')+face(79,32,1)+line('white',2.6,'M69 26l4-4');
+  bead(78,34,18,'#ee9433','#ffc250','#ffdb81')+face(79,32,1);
 scenes.set('caterpillar',caterpillar);
 const pathArrow='<svg viewBox="0 0 40 18" aria-hidden="true"><path d="M2 9h34m-8-7 8 7-8 7" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 export function clueTrail(card,shown=false){
-  const middle=[shown?card.kind:'',shown?card.answer:'누구일까?'];
+  const middle=[shown?card.kind:'',shown?card.answer:'\u00a0'];
   const node=([kind,name])=>'<span class="trail-stop">'+mysteryArt(kind,Boolean(kind))+'<b>'+name+'</b></span>';
   const frog=card.kind==='frog',hopper=card.kind==='hopper';
   if(!frog&&!hopper)return '<span class="single-clue">'+mysteryArt(card.kind,shown)+'</span>';

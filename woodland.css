@@ -1,45 +1,58 @@
 /* A single opening spread with the same controls in the student iframe. */
 #globalTopbar .brand{font-weight:800;letter-spacing:-.045em;color:#104f3d;gap:9px}
 #globalTopbar .brand-leaf{width:34px;height:34px;border-radius:12px;background:#116c50;padding:5px;color:#e6ffa6;transform:rotate(-6deg)}
-#startScreen .start-scene{width:100%;max-width:100%;padding:8px 15px}
-#startScreen .start-speech{font-weight:800;word-break:keep-all;text-align:center;line-height:1.45}
-#startScreen .start-lesson{max-width:95%;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
-#startScreen .start-chat-button{font-weight:750;letter-spacing:-.035em;min-width:205px}
+#startScreen{border-radius:30px;background:#f1f9f7;box-shadow:0 10px 28px #224c420e}
+#startScreen .start-scene{width:100%;max-width:100%;padding:clamp(16px,5dvh,44px) 12px 8px;gap:0;letter-spacing:-.04em}
+#startScreen .start-speech,#startScreen .start-lesson{margin:0;padding:0;background:none;border:0;box-shadow:none;max-width:94%;word-break:keep-all;overflow-wrap:anywhere;text-align:center}
+#startScreen .start-speech{font-size:clamp(14px,1.9dvh,17px);line-height:1.5;letter-spacing:.035em;color:#3e695f;font-weight:600}
+#startScreen .start-speech::after,#startScreen .start-speech::before{display:none}
+#startScreen .start-lesson{order:1;border-radius:0;padding-inline:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.24;color:#10352f;letter-spacing:-.055em;font-weight:750;text-wrap:balance;font-size:clamp(25px,4.4dvh,43px);margin-top:5px}
+#startScreen .hero-sprout{order:2;margin:clamp(12px,3.6dvh,40px) 0 clamp(14px,4dvh,45px);width:clamp(130px,34dvh,290px);max-width:62vw;position:relative}
+#startScreen .hero-sprout::before{content:'';position:absolute;inset:auto 12% 1%;height:10%;border-radius:50%;background:#235f373d;filter:blur(10px);z-index:-1}
+#startScreen .start-chat-button{order:3;min-width:165px;padding:12px 26px;border-radius:40px;font-size:17px;font-weight:650;letter-spacing:-.03em;background:linear-gradient(#116955,#064e41);border:1px solid #114f45;box-shadow:0 7px 20px #14473b2b,inset 0 1px #ffffff38}
+#startScreen .start-chat-button span{margin-left:10px}
 #startScreen :is(.hero-sprout,.start-chat-button):focus-visible{outline:4px solid #245097;outline-offset:5px}
-#chatScreen{--pine:#075742;--fern:#137354;--chalk:#fcfffb;--sand:#fdf7df;
+#startScreen #gardenHome{background:#ffffffbd;backdrop-filter:blur(16px);border:1px solid #ffffffe0;box-shadow:0 4px 16px #24463f0c}
+#startScreen .sun-motes,#startScreen .sun-motes::before,#startScreen .sun-motes::after{position:absolute;content:'';width:5px;height:5px;border-radius:50%;background:#fffefa;box-shadow:0 0 9px 3px #fffcd499}
+#startScreen .sun-motes{top:49%;left:17%;opacity:.8}
+#startScreen .sun-motes::before{left:61vw;top:12vh;width:7px;height:7px}
+#startScreen .sun-motes::after{left:4vw;top:-12vh;width:3px;height:3px}
+@media(max-height:545px){
+  #startScreen .start-scene{padding-top:12px}
+  #startScreen .hero-sprout{width:29dvh;margin:2dvh 0}
+  #startScreen .start-lesson{font-size:clamp(18px,5.1dvh,26px);margin-top:2px}
+  #startScreen .start-chat-button{min-height:42px;padding:8px 20px;font-size:15px}
+}
+#chatScreen{
   background:radial-gradient(ellipse at 90% 95%,#e1f2ea,transparent 53%),linear-gradient(145deg,#f5faf6,#f8f9f2)}
 #chatScreen .chat-header{position:relative;z-index:6}
 #chatScreen .chat-heading strong{font-weight:800}
 #chatScreen #studentQuestion{font-size:16px;min-width:0}
-#chatScreen .chat-privacy{font-size:12px;line-height:1.4;word-break:keep-all}
+#chatScreen .chat-privacy{font-size:12px;line-height:1.4;word-break:keep-all;text-wrap:balance}
 #chatScreen :is(button,summary):focus-visible,#gardenDialog button:focus-visible,.insight-panel :is(button,select):focus-visible{
   outline:3px solid #165eb3;outline-offset:2px;scroll-margin:8px
 }
 #moreTools{display:none}
-#chatScreen.is-first-turn #chatMessages{width:min(100%,650px);max-width:650px;flex:0 0 auto;padding:clamp(6px,2.3dvh,26px) 6px 0;overflow:auto;max-height:22dvh}
+#chatScreen.is-first-turn #chatMessages{width:min(100%,650px);max-width:650px;flex:0 0 auto;padding:clamp(6px,2.8dvh,29px) 6px 0;overflow:auto;max-height:22dvh}
+#chatScreen.is-first-turn #chatMessages .message-row.bot:only-child .message-bubble{box-shadow:none;border:0;background:transparent;font-weight:650;font-size:17px;color:#244b41;padding-inline:4px}
 #chatScreen.is-first-turn #suggestedQuestions:not(.hidden){
-  width:min(100%,650px);display:grid;align-self:center;grid-template-columns:repeat(2,minmax(0,1fr));
+  width:min(100%,650px);display:grid;align-self:center;grid-template-columns:repeat(4,minmax(0,1fr));
   grid-auto-rows:max-content;align-content:start;overflow-y:auto;overflow-x:hidden;min-height:0;max-height:none;
-  gap:10px;padding:10px 6px 15px;flex:1 1 auto;scrollbar-width:thin
+  gap:clamp(10px,2dvh,20px) 4px;padding:10px 6px 15px;flex:1 1 auto;scrollbar-width:thin
 }
 #chatScreen .field-card{
-  grid-column:1/-1;position:relative;isolation:isolate;display:flex;align-items:center;flex-direction:column;gap:12px;
-  background:linear-gradient(155deg,#e4f6f2,#fff8df 82%);border-radius:26px;overflow:hidden;
-  padding:20px 16px 18px;box-shadow:inset 0 0 0 1px #27674c1c,0 5px 14px #27674c0a;
-  text-align:center;white-space:normal;color:#103f32
+  grid-column:1/-1;position:relative;isolation:isolate;display:flex;align-items:center;flex-direction:column;gap:clamp(12px,1.9dvh,20px);
+  padding:clamp(16px,3dvh,28px) 16px;overflow:hidden;text-align:center;white-space:normal;color:#112e29;border-radius:32px;
+  background:radial-gradient(ellipse at 0% 108%,#cbf2de80,transparent 63%),radial-gradient(ellipse at 96% 108%,#ffedc68f,transparent 55%),linear-gradient(145deg,#fff,#ffffff9e);
+  border:1px solid #fff;box-shadow:inset 0 0 0 1px #6f9d890d,0 8px 28px #315e5110,0 2px 5px #315e5109
 }
-.field-card::before,.field-card::after{content:'';position:absolute;z-index:-1;pointer-events:none}
-.field-card::before{inset:0;background:radial-gradient(circle at 8% 17%,#ffe57c 0 4px,transparent 5px),radial-gradient(circle at 89% 23%,#f5c456 0 3px,transparent 4px),radial-gradient(circle at 93% 18%,#fff 0 5px,transparent 6px),radial-gradient(circle at 12% 12%,#fff 0 3px,transparent 4px)}
-.field-card::after{inset:auto 0 0;height:46%;background:radial-gradient(ellipse 60% 105% at 102% 118%,#aedcb4 99%,transparent 100%),radial-gradient(ellipse 70% 95% at -10% 117%,#bde3b8 99%,transparent 100%),radial-gradient(ellipse 110% 95% at 30% 136%,#d9edbc 99%,transparent 100%)}
-#chatScreen .field-card h2{margin:0;font-size:clamp(19px,2.5vw,24px);line-height:1.38;letter-spacing:-.045em;text-wrap:balance;word-break:keep-all;font-weight:800}
-.field-kicker{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:800;line-height:1.4;color:#236044}
-.field-kicker:before,.field-kicker:after{content:'';display:block;width:12px;height:8px;border-radius:2px 90% 1px 90%;background:#5ba66a}
-.field-kicker:after{transform:scaleX(-1)}
-.field-buttons{display:flex;align-self:center;gap:8px;max-width:100%}
-#chatScreen .field-buttons button{background:#fff;color:var(--pine);border:1px solid #c1ddc8;min-height:44px;line-height:1.3;font-size:15px;border-radius:24px;font-weight:750;padding:9px 21px;box-shadow:0 3px 6px #13492f0e}
-#chatScreen #suggestedQuestions .field-buttons .take-turn{background:#08664c;color:white;border-color:#08664c}
-#chatScreen .field-buttons .take-turn:hover{background:#0a513e}
-#chatScreen .field-buttons .take-turn:after{content:' ↗';margin-inline-start:5px}
+#chatScreen .field-card h2{margin:0;font-size:clamp(21px,2.5vw,29px);line-height:1.32;letter-spacing:-.055em;text-wrap:balance;word-break:keep-all;font-weight:740;max-width:18em}
+.field-kicker{color:#247660;font-size:13px;font-weight:650;letter-spacing:.015em;margin-bottom:-3px;line-height:1.4}
+.field-buttons{display:flex;align-self:center;gap:10px;max-width:100%}
+#chatScreen .field-buttons button{background:#ffffffc9;color:#184d41;border:1px solid #4f927c20;min-width:78px;min-height:44px;line-height:1.3;font-size:15px;border-radius:24px;font-weight:650;padding:10px 20px;box-shadow:0 2px 7px #305d4710}
+#chatScreen #suggestedQuestions .field-buttons .take-turn{background:#07624d;color:white;border-color:#07624d;min-width:132px}
+#chatScreen #suggestedQuestions .field-buttons .take-turn:hover{background:#0a513e}
+#chatScreen .field-buttons .take-turn:after{content:'→';margin-inline-start:10px}
 .clue-trail{display:grid;grid-template-columns:minmax(0,1fr) 8% minmax(0,1.06fr) 8% minmax(0,1fr);align-items:center;justify-content:center;width:min(100%,475px)}
 .trail-stop{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
 .trail-stop svg,.trail-arrow svg,.single-clue svg{display:block;width:100%;height:auto}
@@ -51,12 +64,15 @@
 #chatMessages .trail-stop b{font-size:13px}
 #chatMessages .message-row:has(.clue-trail) .message-bubble{width:min(420px,100%);min-width:0}
 #chatScreen.is-first-turn #suggestedQuestions .suggestion-card{
-  display:flex;align-items:center;justify-content:flex-start;text-align:left;width:100%;height:100%;
-  padding:12px 14px;gap:10px;min-height:60px;border-radius:17px;white-space:normal;word-break:keep-all;
-  font-weight:650;color:#294737;font-size:16px
+  flex-direction:column;display:flex;align-items:center;justify-content:center;text-align:center;width:100%;height:auto;
+  padding:6px 0;gap:7px;min-height:60px;white-space:nowrap;color:#2e4943;font-size:14px;font-weight:600;
+  background:transparent;box-shadow:none;border:0;letter-spacing:-.025em
 }
-#chatScreen.is-first-turn .suggestion-card .suggestion-icon{display:grid;place-items:center;border-radius:11px;min-width:34px;width:34px;height:34px;background:#e4f3ea}
-#chatScreen.is-first-turn .suggestion-card .suggestion-icon svg{width:21px;height:21px}
+#chatScreen.is-first-turn .suggestion-card .suggestion-arrow{display:none}
+#chatScreen.is-first-turn .suggestion-card .suggestion-icon{display:grid;place-items:center;border-radius:50%;min-width:44px;width:44px;height:44px;background:#dcefe5;color:#126854}
+#chatScreen.is-first-turn .suggestion-card .suggestion-icon svg{width:23px;height:23px}
+#chatScreen .trail-stop svg,#chatScreen .single-clue svg{filter:drop-shadow(0 4px 4px #1c5b3412);overflow:visible}
+#chatScreen .field-card .trail-stop b{font-weight:600}
 #chatScreen.is-first-turn [data-intent=goal] .suggestion-icon{background:#fff0c8;color:#956013}
 #chatScreen.is-first-turn [data-intent=quiz] .suggestion-icon{background:#e1f1ff;color:#2c6495}
 #chatScreen.is-first-turn [data-intent=diagnostic] .suggestion-icon{background:#eee8ff;color:#735692}
@@ -78,15 +94,15 @@
   #chatScreen .chat-header .chat-heading small{display:block;line-height:1.35;font-size:12px}
   #chatScreen .chat-heading small .chat-lesson-title,#chatScreen .chat-heading small .chat-lesson-separator{display:inline}
   #chatScreen .chat-header .chat-heading>span:last-child{overflow:hidden}
-  #chatScreen.is-first-turn #suggestedQuestions .suggestion-card{font-size:14px;min-height:49px;gap:7px;padding:8px}
+  #chatScreen.is-first-turn #suggestedQuestions .suggestion-card{font-size:14px;min-height:49px;gap:7px;padding:6px 0}
   #chatScreen.is-first-turn .suggestion-card .suggestion-arrow{display:none}
-  #chatScreen.is-first-turn .suggestion-card .suggestion-icon{width:27px;min-width:27px;height:27px;border-radius:9px}
-  #chatScreen.is-first-turn .suggestion-card .suggestion-icon svg{width:18px;height:18px}
+  #chatScreen.is-first-turn .suggestion-card .suggestion-icon{width:39px;min-width:39px;height:39px;border-radius:9px}
+  #chatScreen.is-first-turn .suggestion-card .suggestion-icon svg{width:20px;height:20px}
 }
 @media(max-width:540px),(max-height:760px){
   #chatScreen.is-first-turn #chatMessages{padding:6px 6px 0}
   #chatScreen.is-first-turn #suggestedQuestions:not(.hidden){gap:7px;padding:8px 4px 12px}
-  #chatScreen .field-card{gap:9px;padding:14px 12px 13px;border-radius:20px}
+  #chatScreen .field-card{gap:12px;padding:20px 12px;border-radius:26px}
   #chatScreen .field-card h2{font-size:19px}
   .field-card .clue-trail{max-width:380px}
   .trail-stop b{font-size:14px}
@@ -95,20 +111,28 @@
 }
 @media(max-width:390px){
   #chatScreen .chat-header #askSolarExample{font-size:11px;padding:6px 7px}
-  #chatScreen .field-card h2{font-size:18px;max-width:270px}
+  #chatScreen .field-card h2{font-size:20px;max-width:260px}
   #chatScreen .field-buttons button{padding-inline:12px}
-  #chatScreen.is-first-turn #suggestedQuestions .suggestion-card{font-size:13px;letter-spacing:-.045em}
+  #chatScreen.is-first-turn #suggestedQuestions .suggestion-card{font-size:13px;letter-spacing:-.03em}
   #chatMessages .trail-stop b{font-size:12px}
   #chatScreen .chat-header #gardenOpen .grove-name{display:inline;font-size:12px}
+}
+@media(max-height:640px){
+  #chatScreen.is-first-turn #suggestedQuestions:not(.hidden){padding-block:4px;gap:5px}
+  #chatScreen .field-card{padding:12px;gap:7px}
+  #chatScreen .field-card .clue-trail{max-width:305px}
+  #chatScreen.is-first-turn .suggestion-card .suggestion-icon{width:32px;height:32px;min-width:32px}
+  #chatScreen.is-first-turn #suggestedQuestions .suggestion-card{gap:4px;padding:3px 0}
+  #chatScreen.is-first-turn #chatMessages:has(.message-row:only-child){padding-block:0}
 }
 @media(max-height:510px){
   #chatScreen.is-first-turn #chatMessages{max-height:16dvh;padding-block:2px}
   #chatScreen.is-first-turn #suggestedQuestions:not(.hidden){gap:4px;padding-block:3px}
   #chatScreen .field-card{gap:4px;padding:8px 10px}
-  #chatScreen .field-card .clue-trail{max-width:245px}
+  #chatScreen .field-kicker{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #chatScreen .field-card .clue-trail{max-width:225px}
   #chatScreen.has-interacted #suggestedQuestions:not(.hidden){max-height:21dvh;overflow:auto}
   #chatScreen .chat-privacy{padding-block:2px}
-  #startScreen .start-scene{gap:5px}
   #startScreen .hero-sprout{min-height:0;max-height:33dvh;width:auto}
 }
 @media(prefers-reduced-motion:reduce){
@@ -157,4 +181,19 @@
 #gardenThinking article strong{word-break:keep-all}
 .insight-panel{word-break:keep-all;text-wrap:pretty}
 .insight-panel .keep-insight{display:flex;gap:7px;align-items:center;cursor:pointer;line-height:1.45;font-weight:650}
-.insight-panel .keep-insight input{width:18px;height:18px;flex:none;accent-color:#076449}
+.insight-panel .keep-insight input{width:20px;height:20px;flex:none;accent-color:#076449}
+/* Moves only on entry or when the learner deliberately selects a new clue. */
+@media(prefers-reduced-motion:no-preference){
+  @keyframes sprout-arrive{from{opacity:0;transform:translateY(9px) scale(.985)}to{opacity:1;transform:none}}
+  @keyframes sunny-drift{from{transform:translate(-4px,14px);opacity:0}45%{opacity:.94}to{transform:translate(11px,-20px);opacity:0}}
+  @keyframes trace-arrow{from{stroke-dashoffset:55}to{stroke-dashoffset:0}}
+  @keyframes curious-lift{0%,100%{transform:none}45%{transform:translateY(-3px) rotate(3deg)}}
+  #startScreen .sun-motes{animation:sunny-drift 4.4s 1 ease-in-out both}
+  #startScreen .start-scene{animation:sprout-arrive .54s cubic-bezier(.18,.76,.25,1) both}
+  .field-card{animation:sprout-arrive .36s cubic-bezier(.18,.78,.23,1) both}
+  .clue-trail .trail-arrow path{stroke-dasharray:55;animation:trace-arrow .48s ease-out .17s backwards}
+  .clue-trail .trail-stop:nth-child(3) .mystery-subject{transform-origin:63px 66px;animation:curious-lift .66s ease-in-out .56s}
+  .field-card:hover .single-clue .mystery-subject{transform-origin:63px 66px;animation:curious-lift .6s ease-in-out}
+  #chatScreen.is-first-turn .suggestion-icon{transition:transform .2s cubic-bezier(.21,.7,.29,1)}
+  #chatScreen.is-first-turn .suggestion-card:is(:focus-visible,:hover) .suggestion-icon{transform:translateY(-3px)}
+}

@@ -6,23 +6,29 @@ export function sproutArt(mood='idle', outfit='none') {
   const paint=name=>'url(#'+id+name+')';
   const gradient=(name,stops,origin)=>{
     const tag=origin?'radialGradient':'linearGradient';
-    return `<${tag} id="${id}${name}" ${origin||'x2="0" y2="1"'}>${stops.map(([offset,color])=>`<stop offset="${offset}" stop-color="${color}"/>`).join('')}</${tag}>`;
+    return `<${tag} id="${id}${name}" ${origin||'x2="0" y2="1"'}>${stops.map(([offset,color,alpha=1])=>`<stop offset="${offset}" stop-color="${color}" stop-opacity="${alpha}"/>`).join('')}</${tag}>`;
   };
+  // Broad window light, a mint bounce along the lower edge and soft contact
+  // shadows. All shading is vector paint, including at chat-avatar scale.
   const defs=[
-    gradient('body',[[0,'#f1ffb6'],[.49,'#c7f078'],[.8,'#97dc62'],[1,'#5dbc65']],'cx=".39" cy=".24" r=".80"'),
-    gradient('hand',[[0,'#dcf78d'],[.66,'#a8e562'],[1,'#70c462']],'cx=".4" cy=".3" r=".78"'),
-    gradient('leaf',[[0,'#b2ed53'],[.55,'#58c656'],[1,'#159265']],'cx=".33" cy=".14" r=".9"'),
-    gradient('tip',[[0,'#cef666'],[.52,'#83dc45'],[1,'#37ae62']],'cx=".47" cy=".18" r=".9"'),
-    gradient('eye',[[0,'#11392b'],[.6,'#183e30'],[1,'#397053']]),
-    gradient('silk',[[0,'#ffbf5d'],[.54,'#ff873c'],[1,'#ec5d32']]),
-    gradient('bag',[[0,'#ffcc72'],[1,'#ce7833']])
+    gradient('body',[[0,'#f5ffc5'],[.38,'#d1f88a'],[.69,'#a4e665'],[.89,'#64c65e'],[.97,'#41aa60'],[1,'#6cce7a']],'cx=".5" cy=".5" r=".515" fx=".31" fy=".2"'),
+    gradient('edge',[[0,'#91d267'],[.5,'#5bb356'],[1,'#228554']]),
+    gradient('hand',[[0,'#efffae'],[.51,'#baf176'],[.87,'#78d365'],[1,'#41a358']],'cx=".5" cy=".5" r=".53" fx=".28" fy=".23"'),
+    gradient('feet',[[0,'#318b47'],[.65,'#4db965'],[1,'#208652']]),
+    gradient('leaf',[[0,'#d3fa78'],[.4,'#89dd4b'],[.72,'#46bc4b'],[1,'#0a8053']],'cx=".31" cy=".09" r=".93"'),
+    gradient('tip',[[0,'#defc72'],[.55,'#81da43'],[1,'#269f53']],'cx=".52" cy=".13" r=".91"'),
+    gradient('eye',[[0,'#4a6653'],[.34,'#172e29'],[.72,'#0d2523'],[1,'#395d45']]),
+    gradient('cheek',[[0,'#ff9476'],[.48,'#ff927c',.86],[1,'#ff9863',0]],'cx=".5" cy=".5" r=".5"'),
+    gradient('shade',[[0,'#0d663a'],[.42,'#116443',.64],[1,'#116443',0]],'cx=".5" cy=".5" r=".5"'),
+    outfit==='scarf'?gradient('silk',[[0,'#ffe279'],[.35,'#ffad46'],[.75,'#ff8035'],[1,'#df5628']]):'',
+    outfit==='explorer'?gradient('bag',[[0,'#ffcc72'],[1,'#be6929']]):''
   ].join('');
   const eyes=x=>{
     const closed=is('happy')||is('shy');
     if(closed)return `<path d="M${x-11} 139q11 ${is('happy')?'-21':'13'} 22 0" fill="none" stroke="#174031" stroke-width="6.5"/>`;
     const y=is('stern')?141:is('thinking')?131:is('curious')?133:136;
-    return `<g class="bud-eye"><ellipse cx="${x}" cy="${y}" rx="10" ry="${is('stern')?10.5:13.5}" fill="${paint('eye')}"/>
-      <circle cx="${x-3}" cy="${y-5}" r="3.8" fill="white"/><circle cx="${x+4}" cy="${y+4}" r="1.7" fill="#ceffc9"/></g>`;
+    return `<g class="bud-eye"><ellipse cx="${x}" cy="${y}" rx="10.6" ry="${is('stern')?10.5:13.7}" fill="${paint('eye')}" stroke="#213c2c" stroke-width="1.2"/>
+      <circle cx="${x-3}" cy="${y-5}" r="3.8" fill="#fff"/><circle cx="${x+4}" cy="${y+4}" r="1.7" fill="#ceffc9"/></g>`;
   };
   const brows=is('curious')?'M82 111q8-5 15-3m54-4q10-7 18 1':
     is('stern')?'M75 114q8 7 22 9m46 0q12-2 22-9':
@@ -53,7 +59,11 @@ export function sproutArt(mood='idle', outfit='none') {
         <path d="M-28-16Q-28-22-21-22H21Q28-22 28-16V-8Q28 5 0 6Q-28 5-28-8Z" fill="#ffce6e"/>
         <rect x="-5" y="0" width="10" height="13" rx="3" fill="#70482e"/><circle cy="4" r="3" fill="#ffebac" stroke="none"/></g>
     </g>`:'';
-  const hand=(x,y,angle)=>`<g class="bud-hand ${x<120?'bud-left':'bud-right'}"><ellipse cx="${x}" cy="${y}" rx="14" ry="21" transform="rotate(${angle} ${x} ${y})" fill="${paint('hand')}" stroke="#378a51" stroke-width="3.3"/></g>`;
+  const hand=(x,y,angle)=>`<g class="bud-hand ${x<120?'bud-left':'bud-right'}"><g transform="rotate(${angle} ${x} ${y})">
+    <ellipse cx="${x+1}" cy="${y+4}" rx="20" ry="25" fill="${paint('shade')}" opacity=".32"/>
+    <ellipse cx="${x}" cy="${y}" rx="14" ry="21" fill="${paint('hand')}" stroke="#348f49" stroke-width="1.6"/>
+    <ellipse cx="${x-4}" cy="${y-11}" rx="3.4" ry="5.1" fill="#f6ffcf" opacity=".58"/>
+  </g></g>`;
   const hands=is('shy')?hand(94,182,-56)+hand(145,182,56):
     is('curious')?hand(43,174,20)+hand(198,136,-16):
     is('happy')?hand(36,146,-34)+hand(204,146,34):
@@ -63,34 +73,37 @@ export function sproutArt(mood='idle', outfit='none') {
     hand(42,170,20)+(is('wave')?hand(207,137,25):hand(198,170,-20));
   return `<svg xmlns="http://www.w3.org/2000/svg" class="bud-art bud-${state}" viewBox="0 0 240 240" aria-hidden="true" focusable="false" stroke-linejoin="round" stroke-linecap="round">
     <defs>${defs}</defs>
-    <ellipse class="bud-shadow" cx="120" cy="224" rx="82" ry="10" fill="#275943" opacity=".14"/>
+    <ellipse class="bud-shadow" cx="120" cy="224" rx="91" ry="13" fill="${paint('shade')}" opacity=".29"/>
     <g class="bud-pose">
-      <g fill="#62bd6a" stroke="#307a52" stroke-width="4">
+      <g fill="${paint('feet')}" stroke="#247d4b" stroke-width="1.6">
         <ellipse cx="82" cy="211" rx="22" ry="15" transform="rotate(-14 82 211)"/>
         <ellipse cx="158" cy="211" rx="22" ry="15" transform="rotate(14 158 211)"/>
       </g>
-      <g class="bud-crown" stroke="#28774b" stroke-width="4">
-        <path d="M117 76Q119 60 114 51" fill="none" stroke-width="14"/><path d="M117 76Q119 60 114 51" fill="none" stroke="#81ca43" stroke-width="6"/>
+      <g class="bud-crown" stroke="#398d44" stroke-width="2">
+        <path d="M117 76Q119 60 114 51" fill="none" stroke-width="12"/><path d="M116 76Q118 60 113 51" fill="none" stroke="#80c646" stroke-width="6"/>
         <g class="bud-blade bud-left">
           <path d="M116 55C98 72 47 59 43 24C83 15 104 24 116 55Z" fill="${paint('leaf')}"/>
-          <path d="M72 36Q103 44 117 57" fill="none" stroke="#208251" stroke-width="3.7"/>
-          <path d="M61 29q16-3 26 2" fill="none" stroke="#efffb0" stroke-width="5" opacity=".7"/>
+          <path d="M45 25Q86 32 115 55C95 68 54 57 45 25Z" fill="#007d53" opacity=".21" stroke="none"/>
+          <path d="M70 34Q98 41 114 55" fill="none" stroke="#d7ff95" opacity=".7" stroke-width="2"/>
+          <path d="M61 29q16-3 26 2" fill="none" stroke="#f1ffbc" stroke-width="3" opacity=".78"/>
         </g>
         <g class="bud-blade bud-right">
           <path d="M115 54C121 20 146 7 190 11C186 54 144 69 115 54Z" fill="${paint('tip')}"/>
-          <path d="M117 57Q136 37 164 28" fill="none" stroke="#208251" stroke-width="3.7"/>
-          <path d="M142 27q12-9 29-9" fill="none" stroke="#efffb0" stroke-width="5" opacity=".7"/>
+          <path d="M117 54Q144 31 188 12C181 50 144 65 117 54Z" fill="#087f3c" opacity=".25" stroke="none"/>
+          <path d="M118 53Q138 34 166 24" fill="none" stroke="#e9ff99" stroke-width="2" opacity=".75"/>
+          <path d="M142 27q12-9 29-9" fill="none" stroke="#f1ffbc" stroke-width="3" opacity=".78"/>
           ${flower}
         </g>
       </g>
-      <path d="M120 65c51 0 85 38 85 88 0 45-34 65-85 65S35 198 35 153c0-50 34-88 85-88Z" fill="${paint('body')}" stroke="#317e4b" stroke-width="4.5"/>
-      <path d="M49 169c12 32 44 38 74 38 34 0 62-11 72-36-7 32-39 43-75 43-34 0-65-11-71-45Z" fill="#378f52" opacity=".13"/>
-      <path d="M63 110q12-21 37-28" fill="none" stroke="#fcffce" stroke-width="9" opacity=".78"/>
-      <circle cx="56" cy="123" r="4" fill="#fcffce" opacity=".84"/>
+      <path d="M120 65c51 0 85 38 85 88 0 45-34 65-85 65S35 198 35 153c0-50 34-88 85-88Z" fill="${paint('body')}" stroke="${paint('edge')}" stroke-width="2.1"/>
+      <path d="M43 132C55 78 104 55 150 75" fill="none" stroke="#f8ffcd" stroke-width="2.5" opacity=".72"/>
+      <path d="M203 145C206 196 171 216 122 216" fill="none" stroke="#bdff9d" stroke-width="2" opacity=".52"/>
+      <path d="M60 111Q70 90 95 83C106 80 108 87 98 90Q80 96 68 113C62 120 57 117 60 111Z" fill="#fff" opacity=".64"/>
+      <circle cx="57" cy="125" r="3.6" fill="#fff" opacity=".6"/>
       <g class="bud-face">
-        <g fill="${is('shy')?'#ff8777':'#ffa27f'}" opacity="${is('shy')?1:.87}">
-          <ellipse cx="66" cy="157" rx="${is('shy')?19:14}" ry="${is('shy')?11:8}"/>
-          <ellipse cx="174" cy="157" rx="${is('shy')?19:14}" ry="${is('shy')?11:8}"/>
+        <g fill="${paint('cheek')}" opacity="${is('shy')?1:.93}">
+          <ellipse cx="66" cy="157" rx="${is('shy')?23:19}" ry="${is('shy')?15:12}"/>
+          <ellipse cx="174" cy="157" rx="${is('shy')?23:19}" ry="${is('shy')?15:12}"/>
         </g>
         ${is('shy')?'<path stroke="#d95841" stroke-width="2.7" d="m60 153-4 8m13-8-4 8m13-8-4 8m94-8-4 8m13-8-4 8m13-8-4 8"/>':''}
         ${brows?`<path d="${brows}" fill="none" stroke="#245034" stroke-width="5.5"/>`:''}

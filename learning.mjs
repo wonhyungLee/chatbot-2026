@@ -19,6 +19,34 @@ function clean(value,limit,allowed){
   return text;
 }
 
+// Treat quotation marks around the whole field as presentation, not content.
+// Always keep the server's factual sentence, including its original numbers.
+function unquote(text){
+  const pairs={'“':'”','‘':'’','"':'"',"'":"'",'「':'」','『':'』'};
+  return text.length>1&&pairs[text[0]]===text.at(-1)?text.slice(1,-1).trim():text;
+}
+const factKey=text=>text.replace(/\s/gu,'').replace(/[.。]$/u,'');
+
+// Allow the exact selected lesson number, and the size of an explicit list of
+// picture cards. No other numeral in the recommendation is accepted.
+function classroomWording(text,selected,lesson){
+  const list=lesson.firstActivity?.match(/^([가-힣]+(?:\s*,\s*[가-힣]+)+)\s+(?:그림\s*)?카드/u);
+  const names=list?.[1].split(/\s*,\s*/u);
+  if(names&&names.length===new Set(names).size&&names.length<=5){
+    const count=['','','두','세','네','다섯'][names.length];
+    text=text.replace(/카드\s*(\d+)\s*장/gu,(match,n)=>n===String(names.length)?'카드 '+count+' 장':match);
+  }
+  return text.replace(/(?<![\d.])(\d+)\s*차시/gu,(match,n)=>n===String(selected)?'이번 차시':match);
+}
+
+// A common instruction like “카드를 주고 학생이…” has no name. Keep the
+// exceptions narrow so a name before 학생 still blocks the response.
+const roleModifiers=new Set('모든 각각의 다른 해당 전체 참여한 응답한 미응시 스스로 직접 다시 혼자 먼저 함께 다음 이어서 제시하고 제공하고 보여주고 보여준 나눠주고 건네고 섞고 놓고 주고 두고 펼치고 보고'.split(' '));
+function namesPupil(text){
+  return [...text.matchAll(/(?:^|\s)([가-힣]{2,4})\s+학생(?:에게|한테|[은이가의]|\s|$)/gu)]
+    .some(([,word])=>!roleModifiers.has(word));
+}
+
 // An observation is selected from verifiable records, never inferred from a score.
 function observation(mode,r){
   const prefix=r.id+'차시 ';
@@ -87,6 +115,7 @@ export function planLearning(body,allowed){
   const anchor=results.find(r=>r.first+r.retry+r.needs);
   if(!anchor)return null;
   const lessons=materials.filter(l=>l.id<=selected);
+  const lesson=lessons.find(l=>l.id===selected);
   const fact=observation(mode,anchor);
   const facts=[fact];
   const properties={observation:{type:'string',enum:facts},activity:{type:'string'},prompt:{type:'string'},check:{type:'string'}};
@@ -100,7 +129,8 @@ export function planLearning(body,allowed){
       '선택한 차시는 아직 응답 전이다. 앞 차시의 관찰 근거를 선택한 차시의 첫 활동에 연결하고, 미응시를 오답으로 보지 않는다.',
     strategy(mode,anchor),
     'activity는 교사가 바로 할 수 있는 활동을 교재의 핵심 낱말을 넣어 존댓말 두 문장 이내로, prompt는 아이에게 할 짧은 질문 하나로, check는 관찰 가능한 행동 기준 한 문장으로 쓴다.',
-    '선택한 사실의 차시와 selected의 교재만 쓴다. 먹이 관계는 먹히는 쪽에서 먹는 쪽으로 이으며 자료에 없는 생물이나 관계는 만들지 않는다. 한국어로 각 항목은 120자 이내로 쓴다.'
+    '차시 번호와 카드 장수는 쓰지 않는다. 주어를 생략해 자연스럽게 쓰고, prompt는 따옴표 없이 물음표 한 개로 끝낸다.',
+    '선택한 사실의 차시와 selected의 교재만 쓴다. 그림 카드는 교재의 이름 그대로 쓰고, 먹이 관계는 교재에서 바로 이어진 두 생물만 먹히는 쪽에서 먹는 쪽으로 잇는다. 한국어로 각 항목은 90자 이내로 쓴다.'
   ].join(' ');
   const request={temperature:0.2,max_tokens:480,reasoning_effort:'none',
     response_format:{type:'json_schema',json_schema:{name:'learning_guide',strict:true,
@@ -114,16 +144,19 @@ export function planLearning(body,allowed){
     if(!exact(data,outputs))return null;
     const evidence=lessons.filter(l=>l.id===anchor.id||l.id===selected)
       .flatMap(l=>Object.keys(limits).map(k=>l[k])).filter(Boolean).join(' ');
-    const out={};
-    for(const key of outputs){
-      const text=clean(data[key],160,allowed);
-      if(!text||!/[가-힣]/u.test(text))return null;
-      if(key==='observation'&&text!==fact)return null;
-      if(key!=='observation'&&(/[\p{N}%]|점수|등급|석차|순위|진단|장애|집중력|학습\s*부진|낙제|우등생|열등생|오답률|정답률|(?:[한두세네몇]|다섯|여섯|일곱|여덟|아홉|열)\s*명/u.test(text)||
-         /(?:^|\s)(?!(?:모든|각각의|다른|해당|전체|각|참여한|응답한|미응시)\s)[가-힣]{2,4}\s+학생(?:에게|한테|[은이가의]|\s|$)/u.test(text)||
+    const supplied=clean(data.observation,160,allowed);
+    if(!supplied||factKey(unquote(supplied))!==factKey(fact)||!allowed(fact))return null;
+    const out={observation:fact};
+    for(const key of ['activity','prompt','check']){
+      const raw=clean(data[key],160,allowed);
+      if(!raw)return null;
+      const text=classroomWording(unquote(raw),selected,lesson);
+      if(!allowed(text)||!/[가-힣]/u.test(text))return null;
+      if(/[\p{N}%]|점수|등급|석차|순위|진단|장애|집중력|학습\s*부진|낙제|우등생|열등생|오답률|정답률|(?:[한두세네몇]|다섯|여섯|일곱|여덟|아홉|열)\s*명/u.test(text)||
+         namesPupil(text)||
          (mode==='portfolio'?/(?:학급|우리\s*반|반\s*전체|모든\s*학생|모둠별)/u:/(?:이\s*아이만|이\s*학생만|이\s*학생은)/u).test(text)||
          (text.match(/상어|고래|호랑이|코끼리|펭귄|토끼|지렁이|도롱뇽|사자|고양이|곰팡이|독수리|악어|다람쥐|여우|늑대|공룡/gu)||[]).some(w=>!evidence.includes(w))||
-         !safeFoodReply(text,evidence)||unsupportedFoodQuestion(text,evidence)))return null;
+         !safeFoodReply(text,evidence)||unsupportedFoodQuestion(text,evidence))return null;
       out[key]=text;
     }
     if(!/^[^?]+(?:\?|까요|나요|을까|볼까|할까|니|래요?)$/u.test(out.prompt))return null;
