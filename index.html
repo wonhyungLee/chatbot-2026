@@ -89,10 +89,20 @@
     <div class="dialog-heading"><div><h2 id="groveName">초록이 꾸미기</h2></div>
       <button class="icon-close" type="button" data-close-dialog aria-label="내 숲 닫기">×</button></div>
     <div class="garden-stage"><div class="grove-seedlings" aria-hidden="true"><i></i><i></i><i></i></div><div class="garden-preview"></div><strong class="garden-copy" role="status"></strong></div>
+    <div class="garden-goal">
+      <span class="garden-total"></span>
+      <progress class="garden-meter" aria-label="다음 장식까지"></progress>
+      <span class="garden-next"></span>
+    </div>
+    <div class="garden-tabs" role="group" aria-label="꾸미기 종류">
+      <button type="button" data-slot="color">색깔</button><button type="button" data-slot="head">머리</button>
+      <button type="button" data-slot="face">얼굴</button><button type="button" data-slot="outfit">옷</button>
+    </div>
     <div class="outfits" role="group" aria-label="꾸미기 선택"></div>
+    <p class="garden-alert" role="alert" hidden></p>
     <details id="gardenThinking" hidden><summary>내 설명</summary><small>새로 시작하면 사라져.</small><div></div></details>
     <div class="garden-tasks" role="group" aria-label="함께 할 일"></div>
-    <p class="grove-note">틀려도 잎새가 자라. 이 수업에서만 모아 둬.</p>
+    <p class="grove-note">수업마다 하루 한 번씩 · 틀려도 괜찮아!</p>
   </dialog>
   <dialog id="lessonDialog" class="source-dialog lesson-dialog"><div class="dialog-heading"><div><h2>수업 바꾸기</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="닫기">×</button></div><div class="dialog-controls"><label class="field-label" for="todayLesson">오늘 수업<select id="todayLesson"></select></label><label class="field-label" for="lastLesson">지난 수업<select id="lastLesson"></select></label></div><p class="dialog-note" id="lessonDialogNote">놓친 차시만 순서대로 짧게 살펴봐요.</p><button id="applyLessonChange" class="action-button dark-button dialog-apply" type="button">적용하기</button></dialog>
   <dialog id="createClassDialog" class="source-dialog class-create-dialog"><div class="dialog-heading"><div><p class="section-kicker">실제 학급 · 이 기기에 연결</p><h2 id="classDialogTitle">내 학급 만들기</h2></div><button class="icon-close" type="button" data-close-dialog aria-label="닫기">×</button></div><form id="classCreateForm"><label class="field-label" for="classLabelInput">학급 별칭 <small>이 기기에만 저장 · 학생 실명은 쓰지 마세요</small><input id="classLabelInput" maxlength="24" placeholder="예: 월요일 과학 모둠"/></label><label class="field-label" for="classCountInput">학생 인원<input id="classCountInput" type="number" min="1" max="80" value="6" required/></label><p class="dialog-note">번호는 자동 부여돼요. 개인 링크는 한 명씩 전달하세요. 서버에는 익명 결과만 저장돼요.</p><button class="action-button dark-button dialog-apply" type="submit" id="classCreateSubmit">학급 만들기</button></form><p id="classCreateError" class="class-error" aria-live="polite"></p></dialog>

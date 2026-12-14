@@ -220,3 +220,65 @@ body.linked-student-mode #chatScreen .chat-header #moreTools{display:none!import
   #chatScreen .chat-header #chatTools.is-open{display:grid;gap:5px;position:absolute;right:0;top:100%;padding:8px;border:1px solid #d6e7df;border-radius:17px;background:white;box-shadow:0 14px 25px #08231921}
   #chatScreen .chat-header #chatTools.is-open .header-action{width:150px;min-height:42px;padding:7px 12px;text-align:left;font-size:15px}
 }
+
+/* Dressing room. Keep the preview, six options and three study shortcuts
+   together even in the narrow student half of the teacher demo. */
+#gardenDialog{width:min(470px,calc(100vw - 20px));padding:clamp(12px,3.8vw,19px);border-radius:26px}
+#gardenDialog .dialog-heading{padding:0 0 12px 2px}
+#gardenDialog h2{color:#134632;font-size:20px;letter-spacing:-.04em}
+#gardenDialog .icon-close{width:35px;height:35px;min-height:35px;padding:0;line-height:1;border:0;background:#f0f5f1;color:#37644f}
+#gardenDialog .garden-stage{
+  gap:4px;padding:12px 6px 10px;border-radius:19px;
+  background:radial-gradient(ellipse 84% 55% at 35% 124%,#b5e494 80%,transparent 81%),
+             radial-gradient(ellipse 82% 63% at 95% 122%,#d1edaa 78%,transparent 79%),
+             radial-gradient(circle at 77% 23%,#fffde4 0 6%,transparent 6.3%),
+             linear-gradient(170deg,#d8f1ff 4%,#edffed 78%);
+}
+#gardenDialog .garden-preview{width:clamp(90px,20dvh,162px)}
+#gardenDialog .garden-copy{font-size:13px;line-height:1.25;padding:5px 13px;box-shadow:0 1px 4px #3655250d}
+.garden-goal{display:flex;align-items:center;gap:10px;min-height:47px;padding:3px;font-size:13px;color:#23533a;white-space:nowrap}
+.garden-total{display:flex;align-items:center;gap:4px;font-size:15px;font-weight:800;color:#105c3f}
+.garden-meter{min-width:32px;flex:1;height:8px;border:0;background:#e5efe8;border-radius:12px;overflow:hidden;accent-color:#219462}
+.garden-meter::-webkit-progress-bar{background:#e5efe8}
+.garden-meter::-webkit-progress-value{background:linear-gradient(90deg,#70c959,#20965f);border-radius:12px}
+.garden-meter::-moz-progress-bar{background:#20965f}
+.garden-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;padding:4px;border-radius:16px;background:#eef4ef}
+.garden-tabs button{border:0;border-radius:12px;background:transparent;padding:6px 0;min-height:37px;color:#3f6453;font-size:15px;font-weight:700}
+.garden-tabs button[aria-pressed=true]{color:white;background:#166847;box-shadow:0 2px 5px #064f2921}
+#gardenDialog .outfits{grid-template-columns:repeat(var(--options),minmax(0,1fr));gap:clamp(4px,1.3vw,8px);margin:11px 0 14px}
+#gardenDialog .outfits button{position:relative;min-width:0;grid-template-rows:clamp(38px,10vw,54px) 16px;gap:5px;background:#f8faf8;border:1px solid #e1ebe4;border-radius:14px;padding:7px 2px 6px}
+#gardenDialog .outfits .bud-art{width:100%;max-width:54px;max-height:100%}
+#gardenDialog .outfits button[aria-pressed=true]{background:#e6f9eb;border-color:#238659;box-shadow:inset 0 0 0 1.5px #238659}
+#gardenDialog .outfits button[aria-pressed=true]::after{content:'✓';position:absolute;right:-3px;top:-4px;border-radius:50%;font-size:11px;line-height:16px;width:16px;background:#156b47;color:#fff}
+#gardenDialog .outfits button.is-preview{background:#fff6de;border-color:#b9862f;border-style:dashed}
+#gardenDialog .outfits small{display:flex;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:650;color:#244c35;white-space:nowrap;letter-spacing:-.05em}
+#gardenDialog .outfits .is-locked small{color:#53665d}
+.garden-swatch{display:block;width:min(77%,42px);aspect-ratio:1;border-radius:50%;background:radial-gradient(ellipse 29% 21% at 32% 23%,#fffd,transparent 76%),var(--color);box-shadow:inset 0 -6px 7px #22412b29,inset 0 2px 4px #fffa,0 2px 3px #203c2820;border:1px solid #194f2814}
+#gardenDialog .garden-tasks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-top:13px;border-top:1px solid #e4ece7}
+#gardenDialog .garden-tasks button{display:flex;align-items:center;justify-content:center;gap:4px;background:#eff8ed;color:#19593c;border:1px solid #d8ead8;font-weight:700;font-size:14px;white-space:nowrap;padding:5px 2px;border-radius:14px}
+#gardenDialog .garden-tasks .is-complete{color:#466656;background:white;border-color:#e4ebe6}
+#gardenDialog .grove-note{font-size:12px;color:#496957;margin-top:10px}
+#gardenDialog .garden-alert{font-size:14px;color:#a5362c;text-align:center}
+#gardenOpen .garden-reward{font-size:11px;white-space:normal;word-break:keep-all}
+@media(hover:hover){
+  #gardenDialog .outfits button:hover,#gardenDialog .garden-tasks button:hover{background:#e6f5e9;border-color:#8ab8a0}
+  .garden-tabs button[aria-pressed=false]:hover{color:#0c512e;background:#fff}
+}
+@media(max-width:470px){
+  #chatScreen .chat-header #gardenOpen .grove-name{display:inline;font-size:12px}
+  #gardenDialog .outfits button{border-radius:11px}
+  #gardenDialog .garden-tasks button{font-size:13px}
+  #gardenDialog .outfits small{font-size:11px}
+}
+@media(max-width:359px){
+  #gardenDialog .garden-tasks button{font-size:12px;gap:2px}
+  #gardenDialog .garden-tasks svg{width:15px}
+  #gardenDialog .outfits small{font-size:10px}
+  #chatScreen .chat-header #gardenOpen .leaf-count{display:none}
+}
+@media(max-height:600px){
+  #gardenDialog .garden-preview{width:82px}
+  #gardenDialog .garden-stage{padding:5px}
+  #gardenDialog .garden-goal{min-height:38px}
+  #gardenDialog .outfits button{grid-template-rows:34px 16px;gap:2px}
+}

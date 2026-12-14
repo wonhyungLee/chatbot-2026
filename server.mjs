@@ -1,4 +1,5 @@
 import { DEFAULT_LESSONS, quizLessonFor } from './default-lessons.js';
+import { gardenTasks, gardenDay, profileState, growProfile, dressProfile } from './garden-profile.js';
 import { planLearning } from './learning.mjs';
 import { planDialogue, solarDialogueRequest, readDialogue } from './dialogue.mjs';
 import { safeFoodReply } from './lesson-safety.mjs';
@@ -50,7 +51,7 @@ export const classContext = new AsyncLocalStorage();
 const state = () => classContext.getStore() || localState;
 const clientIp = req => req.clientIp || req.socket.remoteAddress || 'unknown';
 const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
-  'garden.js','studio.css','woodland.css','insights.js','sprout-art.js','sprout-art.css','forest.svg','classroom.js','mystery.js','mystery-art.js','canopy.js']);
+  'garden.js','garden-profile.js','studio.css','woodland.css','insights.js','sprout-art.js','sprout-art.css','forest.svg','classroom.js','mystery.js','mystery-art.js','canopy.js']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
 function json(res, status, value) {
@@ -256,6 +257,41 @@ function outdatedQuiz(body,record,lesson){
   return body.lesson!==lesson || (Object.hasOwn(body,'quizVersion') && body.quizVersion!==quizVersion(record,lesson));
 }
 
+// A private part of the student record. Rotating the link preserves the look.
+// Only accept individual actions, never client balances, dates or learning text.
+async function studentGardenApi(req,res){
+  const invalid=()=>json(res,400,{error:'꾸미기 요청을 확인해 주세요.'});
+  if(!limited(clientIp(req),'student-garden',1200))return json(res,429,{error:'잠시 뒤 다시 시도해 주세요.'});
+  let body;
+  try{body=await readJsonBody(req,1024);}catch{return invalid();}
+  if(!body||typeof body!=='object'||Array.isArray(body))return invalid();
+  const found=findStudentByToken(await getClassDb(),body.token);
+  if(!found)return json(res,403,{error:'개인 학습 링크를 확인해 주세요.'});
+  const {student,record}=found;
+  const garden=profileState(student.garden);
+  let next;
+  if(body.action==='earn'){
+    if(!gardenTasks.includes(body.task)||typeof body.quizVersion!=='string'||
+        Object.keys(body).some(key=>!['token','action','task','today','quizVersion'].includes(key)))return invalid();
+    const today=student.assignedToday;
+    const version=quizVersion(record,quizLessonFor(record.appliedMaterials,today));
+    if(body.quizVersion!==version||(Object.hasOwn(body,'today')&&body.today!==today))
+      return json(res,409,{error:'수업이 바뀌었어요. 새로 열어 주세요.'});
+    next=growProfile(garden,body.task,`${today}-${version}`,gardenDay());
+  }else if(body.action==='wear'){
+    const {category,id}=body;
+    if(typeof category!=='string'||!Object.hasOwn(garden.look,category)||typeof id!=='string'||
+        Object.keys(body).some(key=>!['token','action','category','id'].includes(key)))return invalid();
+    next=dressProfile(garden,category,id);
+    if(next.look[category]!==id)return json(res,400,{error:'아직 고를 수 없는 장식이에요.'});
+  }else return invalid();
+  if(next!==garden){
+    student.garden=next;
+    await persistClassDb();
+  }
+  return json(res,200,{garden:next});
+}
+
 async function replaceMaterials(record,materials,archive){
   const previous=record.appliedMaterials||DEFAULT_LESSONS;
   for(const [index,material] of materials.entries()){
@@ -442,12 +478,13 @@ async function classApi(req,res,url){
     return json(res,404,{error:'요청한 기능을 찾지 못했어요.'});
   }
   if(req.method==='POST'&&url.pathname==='/api/student/push')return studentPushApi(req,res);
+  if(req.method==='POST'&&url.pathname==='/api/student/garden')return studentGardenApi(req,res);
   if(req.method==='POST'&&url.pathname==='/api/student/session'){
     if(!limited(ip,'student-session',160))return json(res,429,{error:'잠시 후 개인 링크를 다시 열어 주세요.'});
     let body;try{body=await readJsonBody(req,1024);}catch{return json(res,400,{error:'개인 링크 정보를 확인해 주세요.'});}
     const db=await getClassDb();const found=findStudentByToken(db,body.token);if(!found)return json(res,403,{error:'개인 링크가 만료되었거나 올바르지 않아요. 선생님께 새 링크를 요청해 주세요.'});
     const {record,student}=found;const today=student.assignedToday;const materials=record.appliedMaterials;const quizIndex=quizLessonFor(materials,today)-1;const quiz=quizFor(record,quizIndex);
-    return json(res,200,{today,quizLesson:quizIndex+1,quizVersion:quizVersion(record,quizIndex+1),materialsAppliedAt:record.materialsAppliedAt??null,materialsApplied:Boolean(materials),lessons:studentSafeMaterials(materials),quiz:{question:quiz.question,options:[...quiz.options],hint:quiz.hint},liveActive:Boolean(liveSessionFor(record.classId))});
+    return json(res,200,{today,quizLesson:quizIndex+1,quizVersion:quizVersion(record,quizIndex+1),garden:profileState(student.garden),materialsAppliedAt:record.materialsAppliedAt??null,materialsApplied:Boolean(materials),lessons:studentSafeMaterials(materials),quiz:{question:quiz.question,options:[...quiz.options],hint:quiz.hint},liveActive:Boolean(liveSessionFor(record.classId))});
   }
   if(req.method==='POST'&&url.pathname==='/api/student/live'){
     if(!limited(ip,'student-live',180))return json(res,429,{error:'잠시 후 수업 상태를 다시 확인해 주세요.'});
