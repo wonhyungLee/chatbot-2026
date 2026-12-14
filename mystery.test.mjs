@@ -102,7 +102,7 @@ test('추리 중에는 그림과 대체 텍스트, 오답 피드백에 답을 �
     const hidden=clueTrail(card);
     assert.ok(!hidden.includes(card.answer),card.kind);
     if(['frog','hopper'].includes(card.kind)){
-      assert.match(hidden,/aria-label="[^"]*빈칸/u);
+      assert.match(hidden,/aria-label="[^"]*빈칸으로/u);
       assert.ok(clueTrail(card,true).includes(card.answer));
     }else assert.ok(hidden.includes(mysteryArt(card.kind,false)),card.kind);
     const question='흙 같은데요?';

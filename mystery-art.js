@@ -93,8 +93,8 @@ export function clueTrail(card,shown=false){
   if(!frog&&!hopper)return '<span class="single-clue">'+mysteryArt(card.kind,shown)+'</span>';
   const left=frog?['hopper','메뚜기']:['grass','풀'];
   const right=frog?['caterpillar','애벌레']:['frog','개구리'];
-  const description=frog?'메뚜기와 애벌레에서 '+(shown?'개구리':'같은 빈칸')+'로 화살표 두 개가 모여요.':
-    '풀에서 '+(shown?'메뚜기':'빈칸')+'로, 거기서 다시 개구리로 화살표가 이어져요.';
+  const description=frog?'메뚜기와 애벌레에서 '+(shown?'개구리로':'같은 빈칸으로')+' 화살표 두 개가 모여요.':
+    '풀에서 '+(shown?'메뚜기로':'빈칸으로')+', 거기서 다시 개구리로 화살표가 이어져요.';
   return '<span class="clue-trail" role="img" aria-label="'+description+'">'+node(left)+
     '<span class="trail-arrow">'+pathArrow+'</span>'+node(middle)+
     '<span class="trail-arrow'+(frog?' back':'')+'">'+pathArrow+'</span>'+node(right)+'</span>';

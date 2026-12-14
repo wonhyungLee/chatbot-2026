@@ -179,6 +179,7 @@ test('초록이에게 설명할 때 수수께끼를 확인해 해당 차시의 �
   assert.equal(data().question,q);
   assert.ok(data().evidence.every(e=>e.lesson===3));
   assert.ok(response.sources.every(s=>s.lessonIndex===3));
+  assert.match(prompts[0].messages[0].content,/한 문장, 50자 이내/);
   assert.match(prompts[0].messages[0].content,/개구리는 한 마리인데.*화살표가 두 개/);
   assert.doesNotMatch(JSON.stringify(prompts),/외부 발문|외부 답|쓰레기를 바르게|previousAnswer|not-a-student|assessment/);
   const wrong=await ask('개구리가 둘 다 먹어',say('개구리 → 메뚜기로 이어져.'),task);
