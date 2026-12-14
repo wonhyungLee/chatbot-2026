@@ -116,7 +116,7 @@ export function solarDialogueRequest(turn,question,followUp,drawWeb,model){
     '직전 답은 대명사와 생략된 말의 의미를 이해하는 용도야. 되물으면 앞의 설명을 되풀이하지 말고 다른 단서, 짧은 사례, 반대의 경우 중 적절한 방법을 골라. 말투나 난이도 요청도 반영해.',
     '교재에 나온 내용으로만 답해. 이름, 연락처를 묻거나 지어내지 마. 자료에 없는 생물이나 예측을 만들지 마. 주제 밖 질문이거나 답할 근거가 없으면 answer와 nextQuestion은 빈 문자열, references는 빈 배열로 둬.',
     'answer는 보통 1~2문장 90자 이내. references에는 실제 근거로 사용한 교재 id만 중요도순으로 넣어.',
-    'nextQuestion은 학생이 너에게 보낼 질문 버튼이야. 방금 답에서 한 발 더 나아가고, 인용한 자료에서 답을 직접 찾을 수 있는 질문을 학생 말투로 22자 안에 써. 학생의 경험을 묻지 마. 답할 근거가 없으면 빈 문자열로 둬.',
+    'nextQuestion은 학생이 너에게 보낼 질문 버튼이야. 학생이 방금 한 질문의 말만 바꾸거나 방금 알려 준 사실을 다시 묻지 마. 방법을 물었으면 까닭이나 다음 단계로, 한 생물을 물었으면 연결된 다른 생물로 넘어가. 인용한 자료에서 답을 직접 찾을 수 있는 질문을 학생 말투로 22자 안에 써. 학생의 경험을 묻지 마. 답할 근거가 없으면 빈 문자열로 둬.',
     turn.task!=='mystery'&&turn.sources.some(s=>s.sentence.includes('먹이'))?'화살표가 가리키는 기준은 누가 먹느냐야. 먹히는 생물에서 먹는 생물로 향해. 도망가는 방향이라는 생각은 틀렸어. 틀린 화살표를 재현하지 마. 답과 다음 질문 모두 주어진 화살표만 따라가. 사슬 양 끝을 넘어서는 질문은 피하고, 두 경로를 비교해 봐.':'',
     turn.outsideChain?'질문한 방향의 화살표가 이 자료에는 없어. 이 경우에는 그 생물에서 어느 방향으로 선이 없어 무엇을 알 수 없는지 설명하고, 실제 보이는 연결을 한 가지 짚어 줘. 추측하거나 다른 생물을 덧붙이지 마. 해당 사슬의 id를 인용해.':'',
     drawWeb?'학생은 답 아래에서 두 화살표가 개구리 하나에 모이는 그림을 봐. 출발점은 각각 메뚜기와 애벌레, 두 화살표의 끝은 같은 개구리야. 학생의 그림이나 카드 수 조건을 반영해 직접 할 동작과 그 까닭을 설명해. 방향을 뒤집어 물으면 어느 쪽이 출발이고 끝인지 바로잡아 줘. 이 그림의 근거가 되는 두 사슬이 나온 자료 id를 포함해.':'',
@@ -127,6 +127,19 @@ export function solarDialogueRequest(turn,question,followUp,drawWeb,model){
     evidence:turn.sources.map((s,i)=>({id:i+1,lesson:s.lessonIndex,quotedText:s.sentence}))};
   return {model,temperature:0.35,max_tokens:360,reasoning_effort:'none',response_format,
     messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(data)}]};
+}
+
+// Compare what the learner wants to do, not just the exact spelling.
+function nextAngle(question,next,evidence){
+  const normalize=text=>text.replace(/[\s\p{P}]+/gu,'').replace(/하나|한장|1장/gu,'한장');
+  const placing=text=>/개구리/u.test(text)&&/카드|한장/u.test(text)&&/연결|어떻게|이어|이을|잇|그리|그려|보여/u.test(text);
+  const a=normalize(question),b=normalize(next);
+  if(placing(a)&&placing(b)&&!/(왜|이유|까닭)/u.test(b)){
+    if(/개구리\s*→\s*뱀/u.test(evidence)&&!a.includes('뱀'))return '개구리에서 뱀으로 왜 이어질까?';
+    if(/메뚜기\s*→\s*개구리/u.test(evidence)&&/애벌레\s*→\s*개구리/u.test(evidence))return '두 화살표가 왜 한곳에 모일까?';
+    return '';
+  }
+  return a===b?'':next;
 }
 
 export function readDialogue(value,turn,question,allowed,checkReply,lessons){
@@ -157,9 +170,9 @@ export function readDialogue(value,turn,question,allowed,checkReply,lessons){
   if(!checkReply(text,sources,lessons))return null;
   const next=typeof result.nextQuestion==='string'?result.nextQuestion.trim():'';
   const evidence=sources.map(s=>s.sentence).join(' ');
-  const nextQuestion=next && next!==question && next.length<=26 && !excluded.test(next) &&
+  const nextQuestion=next && next.length<=26 && !excluded.test(next) &&
     !/정답|문제내|퀴즈|비밀|힌트줘|선생님께|개인정보|적\s*있어|너는|네가|너도|생각해\s*봤/u.test(next) &&
     allowed(next) && /[?？]$/u.test(next) && safeFoodReply(next,evidence) && !unsupportedFoodQuestion(next,evidence)
-    ? next : '';
+    ? nextAngle(question,next,evidence) : '';
   return {text,nextQuestion,sources};
 }

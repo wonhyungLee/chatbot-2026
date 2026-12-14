@@ -388,7 +388,7 @@ body:not(.demo-student-window):has(#studentView:not(.hidden)){background:linear-
  display:flex;gap:6px;margin:6px 0;flex-wrap:wrap;align-items:center;
 }
 #teacherPanel .focus-roster #classroomSummary button.summary-filter{
- min-height:35px;padding:4px 10px;display:flex;flex:0 0 auto;
+ min-height:35px;padding:4px 10px;display:flex;flex-flow:row nowrap;flex:0 0 auto;
  align-items:center;gap:6px;justify-content:center;border-radius:11px;
 }
 #teacherPanel .focus-roster #classroomSummary button.summary-filter span{font-size:14px}

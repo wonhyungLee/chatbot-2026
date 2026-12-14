@@ -131,3 +131,15 @@ test('학생 창과 나란히 시연 모두 입력한 말과 교재만 보내며
     for(const s of ['먹이그물 만들 때 뱀에서 개구리 쪽으로 가는 게 맞아?', '문제 풀다가 헷갈렸는데 왜 반대야?'])assert.equal(ctx.classifyLocalIntent(s),null);
   }
 });
+
+test('한 장짜리 카드를 잇는 방법을 다시 권하지 않고 같은 교재의 다음 관계로 넘어간다',async t=>{
+  const {ask}=tutor(t);
+  const question='개구리 카드가 한 장뿐이야. 애벌레랑 메뚜기를 어떻게 연결할까?';
+  const answer='메뚜기와 애벌레에서 개구리로 화살표를 하나씩 그려 봐.';
+  const r=await ask(question,say(answer,'개구리 카드 하나로 두 사슬을 어떻게 잇지?'));
+  assert.equal(r.mode,'Solar 답변');
+  assert.ok(r.sources.some(source=>source.sentence.includes('개구리 → 뱀')));
+  assert.equal(r.nextQuestion,'개구리에서 뱀으로 왜 이어질까?');
+  const different=await ask(question,say(answer,'개구리 카드 하나로 왜 충분할까?'));
+  assert.equal(different.nextQuestion,'개구리 카드 하나로 왜 충분할까?');
+});
