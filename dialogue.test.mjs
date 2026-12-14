@@ -80,6 +80,22 @@ test('후속 질문이라도 주제 이탈과 모르는 생물은 막고 잘못�
   assert.equal(a.mode,'Solar 답변'); assert.equal(a.nextQuestion,'');
 });
 
+test('오개념에 대한 모순된 판정을 떼고 교재에서 답할 수 있는 질문만 제안한다',async t=>{
+  const {ask}=tutor(t);
+  const previous={answer:'먹이 사슬의 화살표는 먹히는 쪽에서 먹는 쪽으로 향해.',lessons:[2]};
+  const detail='화살표는 도망가는 쪽이 아니라 먹히는 쪽에서 먹는 쪽으로 그려. 풀 → 메뚜기를 봐.';
+  const a=await ask('나는 도망가는 쪽으로 그리는 줄 알았어. 틀렸어?',say('틀리지 않았어. '+detail,'화살표 방향 헷갈린 적 있어?'),{previous});
+  assert.equal(a.mode,'Solar 답변');assert.equal(a.answer,detail);assert.equal(a.nextQuestion,'');
+  for(const question of ['뱀은 누가 먹어?','뱀을 먹는 동물은 누구 쪽으로 화살표를 그릴까?','독수리도 개구리를 먹어?']){
+    const b=await ask('개구리는 누가 먹어?',say('뱀이 개구리를 먹어.',question));
+    assert.equal(b.mode,'Solar 답변');assert.equal(b.nextQuestion,'',question);
+  }
+  const b=await ask('뱀은 누가 먹어?',say('뱀은 독수리나 매 같은 새한테 먹혀. 교재에는 뱀을 먹는 생물이 직접 안 나와.'));
+  assert.notEqual(b.mode,'Solar 답변');
+  const c=await ask('뱀은 누가 먹어?',say('이 그림에는 개구리에서 뱀으로 가는 화살표만 있어. 뱀을 누가 먹는지는 알 수 없어.','개구리는 누가 먹어?'));
+  assert.equal(c.mode,'Solar 답변');assert.equal(c.nextQuestion,'개구리는 누가 먹어?');
+});
+
 test('학생 창과 나란히 시연 모두 입력한 말과 교재만 보내며 퀴즈와 실제 학습 질문을 구분한다',async()=>{
   for(const popup of [false,true]){
     const ctx={isDemoStudentWindow:true,isDemoStudentEmbedded:!popup,lessons,studentState:{today:4,last:1},summaryCursor:null,

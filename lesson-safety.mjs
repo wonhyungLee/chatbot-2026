@@ -1,7 +1,8 @@
 // Check explicit food relationships, not every mention of an organism.
-const species = '메뚜기|개구리|애벌레|나뭇잎|달팽이|도롱뇽|상어|고래|토끼|호랑이|고양이|지렁이|늑대|다람쥐|참새|여우|독수리|올챙이|물고기|나비|사슴|사자|풀|뱀|새|쥐|매';
+const species = '메뚜기|개구리|애벌레|나뭇잎|달팽이|도롱뇽|상어|고래|토끼|호랑이|고양이|지렁이|늑대|다람쥐|참새|여우|독수리|올챙이|물고기|나비|사슴|사자|부엉이|올빼미|황새|수리|악어|펭귄|코끼리|너구리|공룡|풀|뱀|새|쥐|매';
 const name = '(' + species + ')';
 const pattern = source => new RegExp('(?<![가-힣])' + source, 'gu');
+const mention = pattern(name + '(?=$|[^가-힣]|은|는|이|가|도|을|를|에|한테|의|와|과|랑|만|처럼|부터|로|야|나)');
 const arrows = pattern(name + '\\s*([→←])\\s*(?=' + name + ')');
 const fromTo = pattern(name + '(?:에서|한테서)\\s*' + name + '\\s*(?:쪽)?(?:으)?로');
 const active = pattern(name + '(?:은|는|이|가|도)\\s*(?:주로\\s*)?' + name +
@@ -14,7 +15,7 @@ const reversed = /(?:잡아)?먹는\s*(?:쪽|생물|동물)(?:에서부터|에�
 
 function correction(tail) {
   // Negation belongs to this clause only. A later correction cannot erase a false claim.
-  return /^[^.!?。,\n→←]{0,16}(?:아니|아냐|틀렸|틀린|잘못|맞지\s*않|지\s*않|지\s*못|반대야|거꾸로야)/u.test(tail);
+  return /^[^.!?。,\n→←]{0,22}(?:아니|아냐|틀렸|틀린|잘못|맞지\s*않|지\s*않|지\s*못|반대야|거꾸로야|안\s*나와|알\s*수\s*없|자료에\s*없|확인하기\s*어려)/u.test(tail);
 }
 
 function pairs(text) {
@@ -41,14 +42,40 @@ function normalize(text) {
     .replace(/-+>|=>|⇒|⟶/gu,'→').replace(/<-+|⇐|⟵/gu,'←');
 }
 
+// The same animal may have evidence on only one side of a chain.
+const eater = pattern(name + '\\s*(?:(?:은|는|이|가|도|을|를)?\\s*(?:누가|뭐가|무엇이|어떤\\s*(?:동물|생물))\\s*(?:잡아)?먹|(?:을|를)\\s*(?:잡아)?먹는|(?:은|는|이|가|도)?\\s*(?:누구(?:에게|한테)|무엇에게)?\\s*(?:잡아)?먹[히힐혀혔])');
+const prey = pattern(name + '\\s*(?:(?:은|는|이|가|도)?\\s*(?:뭘|뭐|무엇을?|무얼|누구를?|어떤\\s*(?:생물|동물|먹이)를?)\\s*(?:잡아)?먹|(?:이|가)\\s*(?:잡아)?먹는\\s*(?:것|건|생물|동물|먹이)|(?:의)?\\s*먹이는)');
+const who = pattern('(?:누가|뭐가|무엇이)\\s*' + name + '(?:을|를)\\s*(?:잡아)?먹');
+export function unsupportedFoodQuestion(text, excerpts) {
+  const edges = [...pairs(normalize(excerpts))];
+  if (!edges.length) return false;
+  const question = normalize(text);
+  for (const re of [eater, who, prey]) {
+    for (const [,animal] of question.matchAll(re)) {
+      if (!edges.some(edge => re === prey ? edge.endsWith('→'+animal) : edge.startsWith(animal+'→'))) return true;
+    }
+  }
+  return false;
+}
+
 export function safeFoodReply(text, excerpts) {
   const answer = normalize(text);
+  const source = normalize(excerpts);
+  if (/먹|화살표|→|←/u.test(answer)) {
+    const known = new Set([...source.matchAll(mention)].map(m=>m[1]));
+    for (const m of answer.matchAll(mention)) {
+      if (known.has(m[1])) continue;
+      const tail = answer.slice(m.index+m[1].length);
+      if (m[1]==='새' && /^로(?:운|이|\s)/u.test(tail)) continue;
+      if (/^(?:새|매)$/u.test(m[1]) && /^\s+(?!같은|한테|에게|쪽|[→←])/u.test(tail)) continue;
+      if (!correction(tail)) return false;
+    }
+  }
   for (const m of answer.matchAll(reversed)) {
     if (!correction(answer.slice(m.index + m[0].length))) return false;
   }
   const claims = pairs(answer);
   if (!claims.size) return true;
-  const source = normalize(excerpts);
   const evidence = pairs(source);
   for (const edge of claims) {
     if (evidence.size ? !evidence.has(edge) : !edge.split('→').every(n => source.includes(n))) return false;

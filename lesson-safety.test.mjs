@@ -1,8 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { safeFoodReply } from './lesson-safety.mjs';
+import { safeFoodReply, unsupportedFoodQuestion } from './lesson-safety.mjs';
 
 const lesson = '풀 → 메뚜기 → 개구리 → 뱀과 풀 → 애벌레 → 개구리를 연결해요. 화살표는 먹히는 쪽에서 먹는 쪽으로 향해요.';
+
+test('근거에 없는 포식자를 꾸며 내거나 자료의 빈칸을 추측으로 채우지 않는다', () => {
+  for (const text of ['뱀은 독수리나 매 같은 새한테 먹혀. 교재에는 뱀을 먹는 생물이 직접 안 나와서, 먹이 사슬 끝은 보통 큰 새나 다른 큰 동물이 먹는다고 보면 돼.',
+    '뱀은 보통 큰 새한테 먹혀.', '뱀은 큰 매에게 먹힌단다.', '뱀을 잡아먹는 독수리가 있어.']) {
+    assert.equal(safeFoodReply(text, lesson), false, text);
+  }
+  for (const text of ['먹이사슬로 새 질문을 만들어 볼까?', '먹이그물 문제를 매번 풀어 볼까?',
+    '새로운 먹이 관계를 찾아 봐.', '독수리가 뱀을 먹는지는 자료에 없어.', '고래를 먹는 게 아니야.']) {
+    assert.equal(safeFoodReply(text, lesson), true, text);
+  }
+});
+
+test('먹이사슬 양 끝의 근거 밖 질문과 실제로 답할 수 있는 질문을 구분한다', () => {
+  for (const q of ['뱀은 누가 먹어?', '뱀을 먹는 생물은?', '풀은 무얼 먹어?', '누가 뱀을 먹을까?', '뱀은 누구한테 먹혀?', '뱀도 먹힐까?']) {
+    assert.equal(unsupportedFoodQuestion(q, lesson), true, q);
+  }
+  for (const q of ['뱀은 무엇을 먹어?', '메뚜기는 뭘 먹을까?', '개구리도 먹힐까?', '풀은 누가 먹어?', '뱀이 왜 끝이야?', '먹이사슬이 뭐야?']) {
+    assert.equal(unsupportedFoodQuestion(q, lesson), false, q);
+  }
+  assert.equal(unsupportedFoodQuestion('뱀은 누가 먹어?', '먹이사슬을 알아보자.'), false);
+});
 
 test('화살표를 뒤집거나 먹이사슬 중간의 생물을 건너뛸 수 없다', () => {
   for (const text of ['개구리 → 메뚜기 방향으로 그려.', '풀 -> 메뚜기 -> 뱀', '개구리 ← 뱀', '풀 ⇒ 개구리',
