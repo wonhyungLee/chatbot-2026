@@ -69,7 +69,9 @@ export function planDialogue({dialogue,question,lessons,ranked,followUp,allowed,
     .map(item=>({...item,score:known.filter(term=>item.sentence.replace(/\s/gu,'').includes(term)).length}))
     .filter(item=>item.score).sort((a,b)=>b.score-a.score);
   matches.sort((a,b)=>b.score-a.score || Number(b.lessonIndex===focus.index)-Number(a.lessonIndex===focus.index));
-  const continuing=Boolean(previousAnswer && (followUp || continuation.test(compact) || question===previous.next));
+  const reasoning=/먹|화살표/u.test(previousAnswer) &&
+    /^(?:둘다|두개다|두마리다|둘을다)(?:잡아)?먹(?:으니까|어서|잖아|거든|는거지)요?$/u.test(compact);
+  const continuing=Boolean(previousAnswer && (followUp || continuation.test(compact) || question===previous.next || reasoning));
   const specific=matches.some(item=>item.score>=2.5);
   if(!explicit && !continuing && !science.test(question) && !specific &&
       !/수업|차시|오늘배|결석|공부|과학|배운거|오늘할|방향|첫활동|도망가는쪽/u.test(compact))return null;
@@ -99,7 +101,8 @@ export function planDialogue({dialogue,question,lessons,ranked,followUp,allowed,
   const shared=previousSources.some(old=>old.lessonIndex===matches[0]?.lessonIndex);
   if(!continuing && !shared)previousAnswer='';
   const outsideChain=unsupportedFoodQuestion(question,sources.map(s=>s.sentence).join(' '));
-  return {task,focus:focus.index,previousAnswer,guide:tasks.get(task)||'',sources,outsideChain};
+  const guide=reasoning?'학생이 자기 말로 까닭을 설명했어. 두 대상이 분명하면 그 생각을 화살표의 방향과 연결해 줘. 불분명하면 어떤 둘을 말하는지 물어봐.':tasks.get(task)||'';
+  return {task,focus:focus.index,previousAnswer,guide,sources,outsideChain};
 }
 
 const properties={
@@ -154,10 +157,11 @@ export function readDialogue(value,turn,question,allowed,checkReply,lessons){
   const text=raw.replace(/^(?:(?:응|아니|맞아|맞았어|틀렸어|아니야|틀리지\s*않았어|틀린\s*게\s*아니야|네\s*말이\s*맞아)[.!。,，]+\s*)+(?=\S)/u,'');
   if(!text || text.length>180 || !allowed(text))return null;
   if(turn.task==='mystery'){
-    const namesAnswer=text.replace(/\s/gu,'').includes(turn.card.answer);
+    const compact=text.normalize('NFKC').replace(/[\s\p{P}\p{S}\p{Cf}]+/gu,'');
+    const namesAnswer=compact.includes(turn.card.answer);
     if(namesAnswer!==turn.guess.found || text.length>115)return null;
-    if(!turn.guess.found && (turn.card.also.some(alias=>text.replace(/\s/gu,'').includes(alias))||
-      /정답이야|정답은|맞았어|정확해|참잘했어|맞아[.!]/u.test(text)))return null;
+    if(!turn.guess.found && (turn.card.also.some(alias=>compact.includes(alias))||
+      /정답|맞았|정확해|참잘했어|맞아|맞지|맞네|잘찾았|잘맞혔/u.test(compact)))return null;
   }
   // The diagram is itself part of the explanation. Include the exact passage
   // supporting both arrows, even when the model cites just the definition.
@@ -169,6 +173,13 @@ export function readDialogue(value,turn,question,allowed,checkReply,lessons){
   if(turn.outsideChain && !/모르|몰라|알\s*수\s*없|어려|어렵|알기\s*힘|없|안\s*(?:나|보)|않/u.test(text))return {missing:true};
   if(!checkReply(text,sources,lessons))return null;
   const next=typeof result.nextQuestion==='string'?result.nextQuestion.trim():'';
+  if(turn.task==='mystery'){
+    if(!turn.guess.found)return {text,nextQuestion:'',sources};
+    // The frog clue already names both foods. Move from naming to explaining.
+    const repeat=/^(?:그럼|그러면)?(?:개구리[가는도]?|개구리의)?(?:(?:뭘|뭐를?|무엇을?|누구를?|어떤먹이를?)(?:잡아)?먹|먹이[는가]?(?:뭐|무엇)|누가메뚜기와애벌레)/u;
+    if(turn.card.kind==='frog' && repeat.test(next.replace(/\s/gu,'')))
+      return {text,nextQuestion:turn.card.next,sources};
+  }
   const evidence=sources.map(s=>s.sentence).join(' ');
   const nextQuestion=next && next.length<=26 && !excluded.test(next) &&
     !/정답|문제내|퀴즈|비밀|힌트줘|선생님께|개인정보|적\s*있어|너는|네가|너도|생각해\s*봤/u.test(next) &&

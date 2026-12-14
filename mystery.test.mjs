@@ -64,3 +64,13 @@ test('질문 뽑기는 차시마다 다른 문장을 주고 바뀐 수업에 관
   assert.doesNotMatch(questionDrafts(lessons[4]).join(' '),/연못/);
   assert.doesNotMatch(questionDrafts({keySentence:'수학 수업',examples:'직사각형'}).join(' '),/개구리|먹이|생물/);
 });
+
+test('망설이는 말투와 존댓말도 짧은 추측으로 받되 부정과 질문은 넘긴다',()=>{
+  for(const said of ['초록아, 개구리 맞죠?', '저는 개구리라고 생각해요!', '개구리 같은데요?', '개구리ㅋㅋ', '개구리 아닐까요?', '난 개구리일 것 같아요'])
+    assert.equal(readGuess(frog,said)?.found,true,said);
+  assert.equal(readGuess(frog,'뱀 같은데요?')?.found,false);
+  for(const said of ['초록아 힌트 좀 주세요','단서 하나만 줄래요?', '저 잘 모르겠어요ㅠㅠ'])
+    assert.equal(readGuess(frog,said)?.action,'hint',said);
+  for(const said of ['개구리가 아닌 것 같아요','뱀 같은데 왜 아니야?', '개구리가 뭘 먹나요?', '힌트 말고 답을 알려줘'])
+    assert.equal(readGuess(frog,said),null,said);
+});

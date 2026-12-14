@@ -68,12 +68,13 @@ export function lessonMysteries(lesson){
 // negation and explanations stay on the ordinary, guarded Solar conversation path.
 export function readGuess(card,text){
   if(!card)return null;
-  const s=clean(text).replace(/[~!?.,ㅋㅎ♡…]+$/gu,'');
-  if(/^(?:힌트|단서)(?:를|한번|하나|만|더|좀|줘|주세요|줄래)*$|^(?:잘)?(?:몰라|모르겠어|모르겠어요|어려워)$/u.test(s))return {action:'hint'};
+  const s=clean(text).replace(/[~!?.,ᄏᄒ♡…ᅲᅮ]+$/gu,'').replace(/^초록아[,!]?/u,'');
+  if(/^(?:수수께끼)?(?:힌트|단서)(?:를|한번|하나|만|더|좀)*(?:줘요?|주세요|줄래요?|줄수있어(?:요)?|부탁해요?)?$|^(?:나|저)?(?:잘)?(?:몰라요?|모르겠어(?:요)?|어려워요?)$/u.test(s))return {action:'hint'};
   if(/^(?:정답|답)(?:(?:은|이|을)?(?:뭐야|알려줘|보기|보여줘))?$/u.test(s))return {action:'reveal'};
   const core=s.replace(/^(?:(?:음|아마|아|혹시|그럼|정답은?|답은|내생각엔|내생각에는|나는|난|내가보기엔|초록아|분명|바로|이건|너는|넌|그건|이거는|저는|전|진짜|내답은))+/u,'');
   const candidates=[...new Set([...mysteries.flatMap(m=>[m.answer,...m.also]),'애벌레','수련','흙','버섯','먹이사슬','생물','비생물','새','환경','서식지','생태계','생물요소'])].sort((a,b)=>b.length-a.length);
-  const guess=candidates.find(word=>core.startsWith(word)&&/^(?:야|이야|이다|다|요|이요|예요|이에요|인가|인가요|일까|일까요|겠지|지|이지|같아|인것같아|인거같아|인거같아요|인것같아요|일것같아|일거같아|라고생각해|이라고생각해|아닐까|맞아|가맞아|이맞아|입니다|일듯|일거야|같아요|이겠지|일지도)?$/u.test(core.slice(word.length)));
+  const ending=/^(?:이?야|이?다|이?요|예요|이에요|인가요?|일까요?|이?겠지|이?지|이?죠|(?:(?:인|일)(?:것|거))?(?:같아요?|같은데요?)|이?라고생각해요?|아닐까요?|[이가]?맞(?:아요?|죠|지|나요)|입니다|일듯|일거야|일지도)?$/u;
+  const guess=candidates.find(word=>core.startsWith(word)&&ending.test(core.slice(word.length)));
   if(!guess)return null;
   return {action:'guess',guess,found:guess===card.answer||card.also.includes(guess)};
 }

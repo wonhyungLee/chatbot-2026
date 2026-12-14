@@ -788,13 +788,15 @@ function finishGuess(card,guess,solar,label){
   if(card!==mystery)return;
   const show=!guess||guess.found;
   const clues={
-    frog:{'뱀':'뱀은 사슬의 맨 끝에 있어. 뱀 바로 앞에서 두 먹이를 만나는 생물은 누굴까?',
+    frog:{'뱀':'뱀까지 한 칸 더 갔어. 뱀 바로 앞에서 두 화살표가 만나는 곳은 어디일까?',
+      '풀':'풀에서는 두 화살표가 갈라져. 두 길을 따라가면 어디서 다시 만날까?',
       '메뚜기':'메뚜기는 화살표가 출발하는 곳이야. 메뚜기와 애벌레에서 출발해 같은 곳으로 가 볼래?',
       '애벌레':'애벌레는 먹히는 쪽이야. 애벌레에서 시작한 화살표의 끝에는 누가 있을까?'}
   };
   const curriculum=lessons[studentState.today-1].examples||'';
   const relevant=guess&&curriculum.includes(guess.guess)&&
-    (guess.guess!=='뱀'||/개구리\s*→\s*뱀/u.test(curriculum));
+    (guess.guess!=='뱀'||/개구리\s*→\s*뱀/u.test(curriculum))&&
+    (guess.guess!=='풀'||(/풀\s*→\s*메뚜기/u.test(curriculum)&&/풀\s*→\s*애벌레/u.test(curriculum)));
   const hint=relevant&&clues[card.kind]?.[guess.guess];
   const fallback=show?card.why:hint||'‘'+guess.guess+'’부터 떠올렸구나. '+card.hint;
   const bubble=addMessage(solar?.answer||fallback,'bot',{sproutMood:show?'happy':'comfort',
@@ -839,7 +841,8 @@ async function onQuestion(question,buttonIntent='') {
   if (containsUnsafeLessonInstruction(trimmed)) { markChatInteracted();addMessage('수업 자료와 관련된 질문만 도와줄 수 있어. 생태계에서 궁금한 점을 물어봐 줘!', 'bot'); return; }
   if(!coaching&&!mystery&&!buttonIntent&&document.querySelector('#chatScreen').classList.contains('is-first-turn')){
     const card=lessonMysteries(lessons[studentState.today-1])[0];
-    if(readGuess(card,trimmed)?.action==='guess')beginMystery(false);
+    const first=readGuess(card,trimmed);
+    if(first?.action==='guess'||(first?.action==='hint'&&/힌트|단서/u.test(trimmed)&&quizLessonIndex===null))beginMystery(false);
   }
   markChatInteracted();
   const plan=coachingPlan(coaching);

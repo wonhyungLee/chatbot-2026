@@ -143,3 +143,26 @@ test('한 장짜리 카드를 잇는 방법을 다시 권하지 않고 같은 �
   const different=await ask(question,say(answer,'개구리 카드 하나로 왜 충분할까?'));
   assert.equal(different.nextQuestion,'개구리 카드 하나로 왜 충분할까?');
 });
+
+test('수수께끼 오답을 맞다고 하거나 답을 흘리지 않고, 맞힌 뒤에는 까닭을 이어 간다',async t=>{
+  const {ask,data}=tutor(t);
+  const task={task:'mystery',kind:'frog'};
+  for(const answer of ['뱀이 맞아요! 두 화살표를 따라가 봐.', '개·구·리 쪽으로 화살표를 따라가 봐.']){
+    const result=await ask('뱀 같은데요?',say(answer),task);
+    assert.equal(result.reason,'grounding-check');
+    assert.doesNotMatch(result.answer,/개구리|맞아요/u);
+  }
+  const retry=await ask('뱀 같은데요?',say('두 화살표가 만나는 곳을 찾아봐.','개구리는 뭘 먹어?'),task);
+  assert.equal(retry.mode,'Solar 답변');
+  assert.equal(retry.nextQuestion,'');
+  const correct=await ask('저는 개구리라고 생각해요',say('메뚜기와 애벌레에서 개구리로 화살표가 이어져.','개구리는 뭘 먹어?'),task);
+  assert.equal(correct.mode,'Solar 답변');
+  assert.equal(correct.nextQuestion,'왜 화살표가 두 개나 필요해?');
+  const related=await ask('개구리 맞죠?',say(correct.answer,'뱀은 뭘 먹어?'),task);
+  assert.equal(related.nextQuestion,'뱀은 뭘 먹어?');
+  const previous={answer:correct.answer,lessons:[3],next:correct.nextQuestion};
+  const follow=await ask('둘 다 먹으니까요!',say('두 먹이에서 개구리로 화살표를 하나씩 그려.'),{previous});
+  assert.equal(follow.continued,true);
+  assert.equal(data().previousAnswer,correct.answer);
+  assert.equal((await ask('둘 다 먹으니까요!',say(''))).mode,'redirect');
+});
