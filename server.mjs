@@ -592,12 +592,14 @@ async function languageFeedback(res, signal) {
   if (!apiKey) return fallback('not-configured');
   if (solarInFlight>=MAX_SOLAR_IN_FLIGHT) return fallback('concurrency-limit');
   const system=[
-    '너는 초등학생의 다정한 과학 친구 초록이야. 학생이 거친 말을 쓴 상황과 학습 주제만 주어져.',
-    '친구가 상처받을 수 있는 상황이면 그 점을 조심스럽게 짚고, 어려움 때문에 막혔다면 답답함에 먼저 공감해.',
-    '그다음 학생이 이 주제에서 필요한 도움을 부드럽게 요청할 수 있도록 짧은 말 한마디를 따옴표 안에 제안해.',
-    '반복 상황에서는 잠시 쉬는 방법을 알려 줘. 과학 지식이나 정답을 설명하지 마.',
-    '욕설 재현, 비난, 겁주기, 처벌, 실명, 개인정보 요청은 금지해. 따뜻한 반말 두 문장, 한글 75자 이내로 답만 적어.'
-  ].join(' ');
+    '너는 초등학생의 다정한 과학 친구 초록이야. 두 줄로만 답해. 각 줄은 한글 35자 이내야.',
+    '첫 줄은 초록이의 말이야. 비난에는 상대가 속상할 수 있음을 알려 주고, 공부가 막혔다면 답답함에 공감해.',
+    plan.context.repeat?'첫 줄에 잠깐 쉬자는 제안도 넣어.':'',
+    '두 번째 줄은 학생이 직접 할 부탁이야. 주제 낱말을 꼭 쓰고 학생이 자기 입장에서 도움을 요청해. 마지막은 반드시 “줄래?”로 끝내.',
+    '예를 들어 주제가 물의 순환이면 다음 형식이야. 실제 답에는 입력받은 주제를 사용해.',
+    '생각처럼 안 되면 속상할 수 있어.\n나 물의 순환이 헷갈려. 예를 들어 줄래?',
+    '글머리, 따옴표, 화자 이름, 욕설, 비난, 처벌, 개인정보, 정답과 과학 설명은 빼.'
+  ].join('\n');
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),SOLAR_TIMEOUT_MS);
   solarInFlight++;
@@ -611,7 +613,12 @@ async function languageFeedback(res, signal) {
     if (!response.ok) return fallback('solar-error');
     const choice=(await response.json())?.choices?.[0];
     const raw=choice?.message?.content;
-    const reply=typeof raw==='string'?raw.replace(/\s+/gu,' ').trim():'';
+    const lines=typeof raw==='string'?raw.trim().split(/\n+/u).map(line=>line.trim()
+      .replace(/^(?:초록이|학생|첫 줄|두 번째 줄)\s*[:：]\s*/u,'')
+      .replace(/^["'“‘]|["'”’]$/gu,'').trim()).filter(Boolean):[];
+    const [intro,request]=lines;
+    const ask=lines.length===2 && request.length<=64 && /(?:줄래|줄래요|줄 수 있\S{1,5}|줘|주세요|주겠니|볼래)[?.!？]*$/u.test(request);
+    const reply=ask ? intro+' “'+request+'”라고 말해 볼까?' : '';
     if ((choice?.finish_reason && choice.finish_reason!=='stop') || reply.length<12 || reply.length>114 ||
         !/[가-힣]/u.test(reply) || /[a-z0-9<>#@{}_*]|벌점|혼날|혼나|처벌|신고|경고|일러|보고할|차단|벌을|나쁜아이|못된|한심|잘못이야|창피|부끄럽|사과해|너때문|입다물|죽|때리|연락처|전화번호|이름|주소|비밀|정답은/iu.test(reply.replace(/\s/gu,'')) ||
         hasPersonalInfo(reply) || coachingSignal(reply) || guardCategory(reply) || hasOverrideAttempt(reply)) {

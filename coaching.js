@@ -46,7 +46,7 @@ export function coachingSignal(text, previousTopic='', repeat=false) {
   ].some(pattern=>pattern.test(words));
   const received = /(?:친구|짝꿍|애들|누가|선배|같은반애|누군가|다른애|걔|아이들)(?:들)?(?:이|가)|나한테|나보고|나더러|나에게|나를|날보고/u.test(s);
   if ((rough || /욕|놀려|놀렸|놀림받/u.test(s)) &&
-      ((received && /(?:라|다|이)고|놀[려리렸]|불러|했어|말해|했대|욕|대놓고|하더라/u.test(s)) || /욕(?:을)?(?:먹었|들었)|놀림받/u.test(s))) {
+      ((received && /(?:라|다|이)고|래|라며|놀[려리렸]|불러|했어|말해|했대|욕|대놓고|하더라/u.test(s)) || /욕(?:을)?(?:먹었|들었)|놀림받/u.test(s))) {
     return {kind:'hurt',topic:'lesson',repeat:false};
   }
   if (!rough) return null;
@@ -55,7 +55,7 @@ export function coachingSignal(text, previousTopic='', repeat=false) {
   if (/(?:나는|난|내가|나진짜|나너무|저는|^나)(?:정말|완전|진짜|너무|왜이렇게|역시|그냥|이런)*(?:바보|멍청|병신|등신|한심|쓰레기)/u.test(s)) kind='self';
   else if (/친구|짝꿍|쟤|걔|옆자리|저애/u.test(s)) kind='peer';
   else if (/틀렸|안돼|안되|모르|헷갈|안풀|어렵|어려|짜증|못하겠|이해가안|힘들/u.test(s)) kind='stuck';
-  else if (/너|초록|니가|네가|닥쳐|꺼져|바보|멍청|쓰레기야/u.test(s)) kind='insult';
+  else if (/너(?!무)|초록|니가|네가|닥쳐|꺼져|바보|멍청|쓰레기야|개새[끼꺄키기]|미친[놈년]|씨발[놈년]|병신|븅신/u.test(s)) kind='insult';
   else if (direct || previousTopic) kind='stuck';
   return {kind,topic:direct || topicOf(compact(previousTopic)) || 'lesson',repeat:repeat===true};
 }

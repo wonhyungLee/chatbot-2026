@@ -10,7 +10,7 @@ test('거친 말의 대상과 맥락을 구분하고 일반 과학 질문은 가
     ['시1발 먹이그물 어려워','stuck','web'],['ㅅㅂ 또 틀렸어','stuck','quiz'],
     ['친구가 나한테 병신이라고 놀려','hurt','lesson'],['친구가 나한테 욕을 했어요','hurt','lesson'],
     ['내 짝꿍은 진짜 바보야','peer','lesson'],['나는 멍청이야','self','lesson'],
-    ['아 시발 난 바보인가 봐','self','lesson'],['이 개새꺄','vent','lesson'],
+    ['아 시발 난 바보인가 봐','self','lesson'],['이 개새꺄','insult','lesson'],['친구가 나보고 바보래','hurt','lesson'],
     ['야 바보야 퀴즈 내 줘','insult','quiz'],['화살표가 왜 이래 씨발','stuck','arrows']
   ]) assert.deepEqual(coachingSignal(text),{kind,topic,repeat:false},text);
   for(const question of ['쓰레기를 줄이면 생태계에 어떤 도움이 돼?', '개구리 새끼는 뭐라고 해?',
@@ -38,8 +38,8 @@ function isolated(t,reply){
   return t.mock.method(globalThis,'fetch',reply);
 }
 test('Solar 표현 도움에는 정해진 상황, 주제, 반복 여부만 보내며 실제로 생성한 응답만 표시한다',async t=>{
-  const generated='화살표가 헷갈리면 답답하지. “방향을 다시 설명해 줄래?”라고 물어보자.';
-  const outbound=isolated(t,async()=>Response.json({choices:[{message:{content:generated},finish_reason:'stop'}]}));
+  const generated='화살표가 헷갈리면 답답하지. “방향을 다시 설명해 줄래?”라고 말해 볼까?';
+  const outbound=isolated(t,async()=>Response.json({choices:[{message:{content:'화살표가 헷갈리면 답답하지.\n방향을 다시 설명해 줄래?'},finish_reason:'stop'}]}));
   const first=await ask({question:'씨발 화살표가 왜 어려워',studentToken:'sensitive',lessons:[{examples:'not-sent'}]});
   assert.equal(first.mode,'Solar 표현 도움'); assert.equal(first.answer,generated);
   assert.deepEqual(first.sources,[]); assert.equal(first.model,'solar-pro4');
@@ -68,8 +68,8 @@ test('키 누락, 통신 실패, 길이 제한과 부적절한 응답은 상황�
   let content,finish_reason;
   isolated(t,async()=>{if(!content)throw Error('offline');return Response.json({choices:[{message:{content},finish_reason}]});});
   const input={coaching:{kind:'stuck',topic:'arrows',repeat:false}};
-  for([content,finish_reason] of [[null,'stop'],['너는 진짜 바보야. 선생님께 신고할게.','stop'],
-      ['이름과 연락처를 알려주면 도와줄 수 있어.','stop'],['천천히 생각해 보자. 같이 해볼까?', 'length']]){
+  for([content,finish_reason] of [[null,'stop'],['너는 진짜 바보야.\n선생님께 신고해 줄래?','stop'],['답답하니?\n어디가 막혔는지 같이 볼까?','stop'],
+      ['그러면 안 돼.\n이름과 연락처를 알려 줄래?','stop'],['천천히 생각해 보자. 같이 해볼까?', 'length']]){
     const r=await ask(input);
     assert.equal(r.mode,'표현 도움');assert.match(r.answer,/답답/);assert.equal(r.model,undefined);
   }
