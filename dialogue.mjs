@@ -1,3 +1,4 @@
+import { lessonMysteries, readGuess } from './mystery.js';
 import { safeFoodReply, unsupportedFoodQuestion } from './lesson-safety.mjs';
 
 // A dialogue turn uses teacher-authored learning material and, at most, the last
@@ -37,6 +38,20 @@ export function planDialogue({dialogue,question,lessons,ranked,followUp,allowed,
   const task=tasks.has(dialogue.task)?dialogue.task:greeting?'welcome':'ask';
   const explicit=task!=='ask';
   const pieces=(lesson,fields=lessonFields)=>lessonPieces(lesson,fields,allowed);
+  if(dialogue.task==='mystery'){
+    // Do not accept client-provided clues, solutions or grading instructions.
+    const card=lessonMysteries(focus).find(item=>item.kind===dialogue.kind);
+    const guess=readGuess(card,question);
+    if(guess?.action!=='guess')return null;
+    const sources=pieces(focus,['examples','keySentence','activity','goal']);
+    if(!sources.some(s=>card.needs.test(s.sentence.replace(/\s/gu,''))))return null;
+    const guide=[
+      '학생이 방금 숲속 수수께끼에 답했어. 단서는 “'+card.clue+'”야.',
+      guess.found?'학생이 '+card.answer+'을(를) 찾아냈어. 학생이 짚은 대상의 이름을 넣어서 핵심 단서와 어떻게 연결되는지 짧고 생생하게 알려 줘.':
+        '아직 찾는 대상이 아니야. 정답인 '+card.answer+'을(를) 절대 쓰지 마. 학생이 말한 대상과 단서를 비교해서 새로운 힌트 하나로 다시 추리하도록 도와줘. 다음 질문 버튼은 비워 둬.'
+    ].join(' ');
+    return {task:'mystery',focus:focus.index,guide,sources,card,guess};
+  }
   const previous=dialogue.previous;
   let previousAnswer='',previousSources=[];
   if(!explicit && previous && typeof previous.answer==='string' && previous.answer.length<=180 &&
@@ -125,6 +140,10 @@ export function readDialogue(value,turn,question,allowed,checkReply,lessons){
   const raw=typeof result.answer==='string'?result.answer.trim():'';
   const text=raw.replace(/^(?:(?:응|아니|맞아|맞았어|틀렸어|아니야|틀리지\s*않았어|틀린\s*게\s*아니야|네\s*말이\s*맞아)[.!。,，]+\s*)+(?=\S)/u,'');
   if(!text || text.length>180 || !allowed(text))return null;
+  if(turn.task==='mystery'){
+    const namesAnswer=text.replace(/\s/gu,'').includes(turn.card.answer);
+    if(namesAnswer!==turn.guess.found || text.length>115)return null;
+  }
   // The diagram is itself part of the explanation. Include the exact passage
   // supporting both arrows, even when the model cites just the definition.
   const cited=unique([...(turn.diagramSource?[turn.diagramSource]:[]),...refs.map(id=>turn.sources[id-1])]);

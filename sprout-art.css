@@ -1,0 +1,100 @@
+.bud-art{width:100%;height:100%;display:block;aspect-ratio:1/1;overflow:visible;pointer-events:none}
+/* All hinges use the SVG's 240 × 240 design space, independently of avatar size. */
+.bud-art .bud-pose{transform-origin:120px 214px}
+.bud-art .bud-crown{transform-origin:117px 72px}
+.bud-art .bud-blade{transform-origin:116px 55px}
+.bud-art .bud-face{transform-origin:120px 146px}
+.bud-art .bud-left{--bud-side:-1}
+.bud-art .bud-right{--bud-side:1}
+.bud-art :is(.bud-eye,.bud-heart,.bud-shadow,.bud-glint,.bud-hello,.bud-cloud circle,.bud-question,.bud-hand){transform-box:fill-box;transform-origin:center}
+.bud-art.bud-curious .bud-face{transform:rotate(-4deg)}
+.bud-art.bud-wave .bud-hand.bud-right{transform-box:view-box;transform-origin:198px 155px}
+
+@media (prefers-reduced-motion:no-preference){
+  .bud-art:not(.bud-idle) .bud-blade{animation:bud-flex .94s ease-in-out}
+  .bud-art .bud-blade.bud-right{animation-delay:75ms}
+  .bud-art.bud-idle .bud-crown{animation:bud-sway 1.65s ease-in-out}
+  .bud-art .bud-eye{animation:bud-blink .21s ease-in-out .92s}
+  .bud-art.bud-wave .bud-hand.bud-right{animation:bud-hello 1.28s ease-in-out}
+  .bud-art.bud-wave .bud-hello{animation:bud-pop .48s ease-out .18s backwards}
+  .bud-art.bud-wave .bud-pose{animation:bud-lean 1.32s ease-in-out}
+
+  /* A moment's hesitation, then a look at the question. Only the dots repeat. */
+  .bud-art.bud-thinking .bud-pose{animation:bud-lean 2.1s ease-in-out}
+  .bud-art.bud-thinking .bud-gaze{animation:bud-consider 2s ease-in-out}
+  .bud-art.bud-thinking .bud-hand.bud-right{animation:bud-chin 1.7s ease-in-out}
+  .bud-art .bud-cloud circle{animation:bud-bubble 1.38s ease-in-out 3}
+  .bud-art .bud-cloud circle:nth-child(2){animation-delay:.14s}
+  .bud-art .bud-cloud circle:nth-child(3){animation-delay:.28s}
+  .bud-art.bud-curious .bud-face{animation:bud-tilt 1.18s ease-in-out}
+  .bud-art.bud-curious .bud-hand.bud-right{animation:bud-lift 1.14s ease-in-out}
+  .bud-art .bud-question{animation:bud-pop .54s ease-out .25s backwards}
+
+  /* Weight shifts before takeoff. The shadow stays planted while the hands follow. */
+  .bud-art.bud-happy .bud-pose{animation:bud-hop .87s ease-in-out}
+  .bud-art.bud-happy .bud-shadow{animation:bud-ground .87s ease-in-out}
+  .bud-art.bud-happy .bud-hand{animation:bud-lift .85s ease-in-out}
+  .bud-art.bud-happy .bud-hand.bud-right{animation-delay:.045s}
+  .bud-art .bud-glint{animation:bud-pop .52s ease-out .21s backwards}
+  .bud-art .bud-stars>g:nth-child(2) .bud-glint{animation-delay:.32s}
+  .bud-art .bud-stars>g:nth-child(3) .bud-glint{animation-delay:.43s}
+
+  .bud-art.bud-comfort .bud-heart{animation:bud-pulse 1.46s ease-in-out}
+  .bud-art.bud-comfort .bud-pose{animation:bud-lean 1.6s ease-in-out}
+  .bud-art.bud-comfort .bud-hand,.bud-art.bud-shy .bud-hand{animation:bud-hug 1.35s ease-in-out}
+  .bud-art.bud-shy .bud-pose{animation:bud-bow 1.65s ease-in-out}
+  .bud-art.bud-stern .bud-pose{animation:bud-shake .66s ease-out}
+
+  /* Keep old turns and the accessory picker still. Explicit reactions can replay. */
+  .outfits .bud-art *,
+  #chatMessages .message-row:not(:last-child,.nudge-reaction-row,.bud-react)>:not(.bud-react) .bud-art *{animation:none!important}
+}
+@keyframes bud-flex{
+  0%,100%{transform:none}
+  18%{transform:rotate(calc(var(--bud-side) * -6deg))}
+  44%{transform:rotate(calc(var(--bud-side) * 13deg))}
+  68%{transform:rotate(calc(var(--bud-side) * -5deg))}
+  85%{transform:rotate(calc(var(--bud-side) * 2deg))}
+}
+@keyframes bud-blink{0%,100%{transform:scaleY(1)}43%,56%{transform:scaleY(.1)}}
+@keyframes bud-sway{0%,100%{transform:none}32%{transform:rotate(-5deg)}70%{transform:rotate(3deg)}}
+@keyframes bud-hello{
+  0%,100%{transform:none}
+  12%{transform:rotate(8deg)}
+  29%,66%{transform:rotate(-35deg)}
+  47%{transform:rotate(12deg)}
+  84%{transform:rotate(6deg)}
+}
+@keyframes bud-lean{0%,100%{transform:none}36%,58%{transform:rotate(-5deg)}82%{transform:rotate(1deg)}}
+@keyframes bud-pop{
+  0%{opacity:0;transform:translateY(9px) rotate(-24deg) scale(.2)}
+  46%{opacity:1;transform:translateY(-2px) rotate(7deg) scale(1.18)}
+  74%{transform:rotate(-3deg) scale(.94)}
+  100%{transform:none}
+}
+@keyframes bud-bubble{
+  0%,56%,100%{transform:none;opacity:1}
+  15%{transform:scale(.68);opacity:.55}
+  32%{transform:translateY(-5px) scale(1.16)}
+}
+@keyframes bud-consider{0%,100%{transform:none}19%,36%{transform:translate(-12px,3px)}54%,80%{transform:translate(1px,-4px)}}
+@keyframes bud-chin{0%,100%{transform:none}35%,62%{transform:translate(-10px,-4px) rotate(10deg)}}
+@keyframes bud-tilt{0%{transform:rotate(3deg)}32%,59%{transform:rotate(-10deg) translateY(-3px)}80%{transform:rotate(-2deg)}100%{transform:rotate(-4deg)}}
+@keyframes bud-lift{
+  0%,100%{transform:none}
+  16%{transform:translateY(12px)}
+  43%,55%{transform:translateY(-14px) rotate(calc(var(--bud-side) * 16deg))}
+  78%{transform:translateY(4px)}
+}
+@keyframes bud-hop{
+  0%,100%{transform:none}
+  16%{transform:scale(1.07,.91);animation-timing-function:cubic-bezier(.18,.62,.34,1)}
+  45%{transform:translateY(-25px) rotate(-4deg) scale(.99,1.02);animation-timing-function:cubic-bezier(.56,0,.88,.53)}
+  71%{transform:scale(1.05,.94)}
+  87%{transform:translateY(-3px)}
+}
+@keyframes bud-ground{0%,100%{transform:none;opacity:.14}16%,71%{transform:scaleX(1.04);opacity:.18}45%{transform:scaleX(.7);opacity:.07}}
+@keyframes bud-bow{0%,100%{transform:none}35%,65%{transform:translateY(3px) rotate(5deg) scale(1.01,.91)}}
+@keyframes bud-shake{0%,100%{transform:none}20%{transform:rotate(-6deg)}41%{transform:rotate(5deg)}62%{transform:rotate(-3deg)}82%{transform:rotate(1deg)}}
+@keyframes bud-hug{0%,100%{transform:none}28%,56%{transform:translate(calc(var(--bud-side) * -10px),-6px) rotate(calc(var(--bud-side) * 8deg))}}
+@keyframes bud-pulse{0%,100%{transform:none}28%{transform:translateY(-6px) scale(1.25)}47%{transform:scale(.97)}68%{transform:translateY(-8px) scale(1.16)}}

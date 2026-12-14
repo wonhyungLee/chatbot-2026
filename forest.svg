@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1080 660" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+<defs>
+<linearGradient id="grove-air" x2="0" y2="1"><stop stop-color="#b9e6e8"/><stop offset=".36" stop-color="#e4f6ed"/><stop offset=".59" stop-color="#fff9da"/></linearGradient>
+<radialGradient id="grove-glow"><stop stop-color="#fffacf"/><stop offset="1" stop-color="#fff9cd" stop-opacity="0"/></radialGradient>
+<linearGradient id="grove-mist" x2="0" y2="1"><stop stop-color="#a2d9cb"/><stop offset="1" stop-color="#e5f3d1"/></linearGradient>
+<linearGradient id="grove-grass" x2="0" y2="1"><stop stop-color="#e3f5ba"/><stop offset=".49" stop-color="#c8eaa3"/><stop offset="1" stop-color="#79c496"/></linearGradient>
+<linearGradient id="grove-crown" x2=".25" y2="1"><stop stop-color="#c5e989"/><stop offset=".46" stop-color="#87cb86"/><stop offset="1" stop-color="#4aab86"/></linearGradient>
+<linearGradient id="grove-dark" x2="0" y2="1"><stop stop-color="#8ccf79"/><stop offset="1" stop-color="#368e74"/></linearGradient>
+<linearGradient id="grove-stem"><stop offset=".38" stop-color="#687c63"/><stop offset=".55" stop-color="#959160"/><stop offset=".63" stop-color="#bbad73"/></linearGradient>
+<linearGradient id="grove-edgelight" x2="0" y2=".85"><stop stop-color="#5bab75"/><stop offset="1" stop-color="#26755f"/></linearGradient>
+<linearGradient id="grove-water" x2="0" y2="1"><stop stop-color="#b3e7d2"/><stop offset="1" stop-color="#ebfae4"/></linearGradient>
+<radialGradient id="grove-light"><stop stop-color="#fffee0" stop-opacity=".9"/><stop offset="1" stop-color="#fffbd5" stop-opacity="0"/></radialGradient>
+<g id="grove-dabs" fill="currentColor">
+<path d="M-13-6q-1-5 6-5l6 3q1 4-4 5zM2 3q1-4 5-3l7 4q1 5-4 5l-6-2zM10-8q-2-6 3-6l4 1q1 5-2 6Z"/>
+</g>
+<linearGradient id="grove-frog" x2="0" y2="1"><stop stop-color="#bcea69"/><stop offset="1" stop-color="#74c460"/></linearGradient>
+<path id="grove-cloud" fill="#fffefa" d="M0 0c-13-2-7-13 12-16 7-19 27-26 46-19 14-45 84-49 97 4 18-6 37 3 41 19 19-2 29 10 16 12z"/>
+<path id="grove-fir" d="M-4 0v-22c-23 1-35 0-33-6 3-13 11-24 20-38l-10 1c-6 1-4-4-2-9l23-48q6-13 12 0l22 48q6 13-4 10l-9-1c9 12 18 26 21 39q3 6-32 4V0z"/>
+<path id="grove-leaf" d="M0 0c-3-24 7-41 27-42C29-22 19-4 0 0Z"/>
+<g id="grove-tree">
+<path fill="url(#grove-crown)" d="M-83-87c-34-3-61-26-62-60-3-29 15-56 42-64-1-44 29-80 71-82 29-21 83-15 102 19 28 4 52 41 43 71 43 30 37 92-14 108-31 34-91 34-115 12-23 14-49 12-67-4Z"/>
+<path fill="#e4f79e" opacity=".68" d="M-74-259c17-22 31-26 48-23-12 3-27 10-33 24-5 10-21 9-15-1ZM45-216c21-7 48 3 50 27q-21-19-50-27"/>
+<path fill="#208b7b" opacity=".21" d="M-143-131q45 37 87-7 55 40 110 3 46 13 78-13c-9 60-65 67-98 62q-78 33-99 0-60-1-78-45"/>
+<path fill="url(#grove-stem)" d="M-22 0q8-29 8-99l-47-46q-7-10 4-8l44 31 4-81q6-12 11 0l7 53 47-43q11-7 7 5l-54 66Q8-33 23 0z"/>
+<path d="M-5-52l1 23M1-119l1 10m34-68 8-7M-6-76v9" fill="none" stroke="#42583d" stroke-width="3.5" stroke-linecap="round" opacity=".36"/>
+<path d="M20-104q33-28 70-10-34-35-70 10" fill="#3f9d76" opacity=".35"/>
+<use xlink:href="#grove-dabs" color="#d5ee97" transform="translate(39 -234) scale(.7)"/>
+<use xlink:href="#grove-dabs" color="#5eb97f" transform="translate(-31 -182) rotate(19) scale(.77)"/>
+<path d="M-91-195l10-5m0 13 10-5m93 75 9-5m8 2 8-5M18-269l8-5" fill="none" stroke="#edf6ac" stroke-width="7" stroke-linecap="round" opacity=".62"/>
+<g fill="#fbd47d"><circle cx="-101" cy="-141" r="6"/><circle cx="-88" cy="-133" r="5"/><circle cx="91" cy="-177" r="6"/></g>
+</g>
+<g id="grove-tuft">
+<path fill="currentColor" d="M0 0c-20 0-40-11-42-27 20-2 30 8 35 16-4-11-7-32 3-48 14 14 14 33 10 45 8-13 19-21 34-20Q37-5 0 0"/>
+<path fill="#fffcb5" opacity=".26" d="M-4-51Q8-31-2-8M-35-23q18 2 26 16"/>
+</g>
+<g id="grove-bloom">
+<path stroke="#539771" stroke-width="3" stroke-linecap="round" d="M0 0q5 13 0 28" fill="none"/>
+<path fill="currentColor" d="M-6-6c-5-13 13-13 12 0C18-12 22 4 9 4c10 11-5 17-9 6-6 11-20 2-9-7-14-2-11-16 3-9"/>
+<circle r="5" fill="#ffb945"/>
+</g>
+<g id="grove-wing">
+<path fill="#ffb463" d="M0 0c-33-1-38-44-14-31C-3-26-1-10 0 0"/>
+<path fill="#ff8463" d="M0 0c-25-9-30 17-16 16Q-4 15 0 0"/>
+<ellipse cx="-15" cy="-19" rx="5" ry="7" fill="#ffe698" transform="rotate(-26 -15 -19)"/>
+</g>
+<g id="grove-butterfly">
+<use xlink:href="#grove-wing"/><use xlink:href="#grove-wing" transform="scale(-1 1)"/>
+<path d="M0-8Q2-16 6-16M0-8q-2-8-6-8" fill="none" stroke="#7e633e" stroke-width="2" stroke-linecap="round"/><ellipse cy="1" rx="3" ry="10" fill="#785639"/>
+</g>
+<g id="grove-bough">
+<path fill="url(#grove-dark)" d="M0 0v227q59-7 55-56 68 18 79-52 62 9 73-39 72 7 93-80"/>
+<path fill="#267f69" opacity=".64" d="M0 0v151q56 6 70-40 40 15 61-36 90 7 111-75"/>
+<path fill="#215751" d="M0 11q91 51 198-10Q131 64 0 40"/>
+<g fill="#c6ea86" opacity=".82"><use xlink:href="#grove-leaf" transform="translate(60 145) rotate(-6) scale(.46)"/><use xlink:href="#grove-leaf" transform="translate(198 65) rotate(-38) scale(.55)"/><use xlink:href="#grove-leaf" transform="translate(201 68) rotate(18) scale(.38)"/></g>
+</g>
+<path id="grove-shine" d="M0-11Q1-1 9 0 1 2 0 11-1 2-9 0-2-1 0-11" fill="#fff"/>
+</defs>
+<rect width="1080" height="660" fill="url(#grove-air)"/>
+<circle cx="789" cy="143" r="218" fill="url(#grove-glow)"/>
+<g fill="#ffdc84"><circle cx="789" cy="143" r="55" opacity=".26"/><circle cx="789" cy="143" r="43"/></g>
+<path fill="#fff7ab" d="M749 144a40 40 0 0 1 66-31q-45-13-66 31"/>
+<g opacity=".81"><use xlink:href="#grove-cloud" transform="translate(725 196) scale(.57)"/><use xlink:href="#grove-cloud" transform="translate(177 176) scale(.78)"/><use xlink:href="#grove-cloud" transform="translate(362 91) scale(.43)"/><use xlink:href="#grove-cloud" transform="translate(931 227) scale(.9)"/></g>
+<path fill="url(#grove-mist)" d="M0 368C91 257 220 258 340 307s186 52 291 20 199-134 306-96 133 40 143 41v177H0Z"/>
+<path fill="#9cdbbb" d="M0 239C179 299 241 350 391 375c129 23 230-3 354-13 177-16 250-81 335-75v161H0Z"/>
+<g fill="#87ccb1"><use xlink:href="#grove-fir" transform="translate(816 394) scale(.9)"/><use xlink:href="#grove-fir" transform="translate(756 399) scale(.54)"/><use xlink:href="#grove-fir" transform="translate(328 399) scale(.81)"/><use xlink:href="#grove-fir" transform="translate(368 398) scale(.56)"/></g>
+<path fill="#8ccca2" d="M0 370q42-110 117-57 48-57 101 9c37 17 62-7 105 40q64-7 76 38l282-1q35-42 97-26 38-43 81-33 63-45 112-12 56-45 109-27v144H0Z"/>
+<path fill="#b1e4c5" d="M0 370q157-63 342 18 142 33 350 2c129-43 262-56 388-49v149H0Z"/>
+<path fill="url(#grove-water)" d="M195 441q272-85 681-45l61 81H195Z"/>
+<path fill="#ecfaf0" d="M587 400q92-10 197 1-111 5-197-1m-244 13q77-9 139 1-52 3-139-1"/>
+<g fill="#5caf88"><use xlink:href="#grove-fir" transform="translate(85 460) scale(1.9)"/><use xlink:href="#grove-fir" transform="translate(948 470) scale(2.4)"/><use xlink:href="#grove-fir" transform="translate(886 471) scale(1.37)"/></g>
+<path fill="url(#grove-grass)" d="M0 382c168-6 245 62 465 49 243-3 450-66 615-14v243H0Z"/>
+<ellipse cx="530" cy="469" rx="426" ry="106" fill="url(#grove-light)" opacity=".67"/>
+<path stroke="#f2fbd3" stroke-width="6" stroke-linecap="round" d="M314 431h23m-39 1h5m490-9h24m13 1h9"/>
+<g class="grove-left">
+<ellipse fill="#498765" opacity=".24" cx="235" cy="428" rx="63" ry="6"/>
+<use xlink:href="#grove-tree" transform="translate(235 428) scale(-.69 .69)"/>
+<use xlink:href="#grove-tree" transform="translate(80 464) scale(1.24)"/>
+</g>
+<g class="grove-right">
+<ellipse fill="#498765" opacity=".24" cx="978" cy="469" rx="133" ry="11"/>
+<use xlink:href="#grove-tree" transform="translate(1016 470) scale(-1.14 1.2)"/>
+</g>
+<path fill="#9ed683" d="M0 420q105 9 197 78t181 72Q196 536 0 548Zm1080 11q-210-7-350 100 227-48 350-20Z"/>
+<path fill="#78bf7e" d="M0 450q149 60 264 128L0 660Zm1080 17q-216-3-373 121l373-52Z"/>
+<g stroke="#fffbd0" stroke-width="5" stroke-linecap="round" opacity=".68">
+<path d="M366 467h19m9 0h6m-131 17h30m448-35h28m-47 9h14m-8 80h27m-60 14h13m-362 6h22m69 45h8m-35-6h13M631 615h18"/>
+</g>
+<g color="#75b970">
+<use xlink:href="#grove-tuft" transform="translate(266 460) scale(.47)"/><use xlink:href="#grove-tuft" transform="translate(811 454) scale(.46)"/><use xlink:href="#grove-tuft" transform="translate(834 455) scale(.34)"/><use xlink:href="#grove-tuft" transform="translate(675 586) scale(.3)"/><use xlink:href="#grove-tuft" transform="translate(403 539) scale(.29)"/>
+</g>
+<g class="grove-friend"><g transform="translate(257 502)">
+<ellipse rx="80" ry="9" cy="55" fill="#417d64" opacity=".27"/>
+<path fill="#79a69a" d="M-61 49q7-25 26-27l52-1q32 3 45 30-53 14-123-2"/>
+<path fill="#acc2a6" d="M-52 36q17-27 65-21 26 2 39 23-63 13-104-2"/>
+<ellipse rx="46" ry="7" cy="28" fill="#446d53" opacity=".38"/>
+<g fill="url(#grove-frog)" stroke="#579a5a" stroke-width="2.5">
+<ellipse cx="-29" cy="14" rx="12" ry="11"/><ellipse cx="29" cy="14" rx="12" ry="11"/>
+<path d="M-32-6q-5-22 12-24 11-1 15 7h10q7-12 20-6 11 4 7 23C44 12 27 26 0 25-30 26-42 11-32-6Z"/>
+</g>
+<ellipse cy="17" rx="22" ry="8" fill="#e8f4a9"/>
+<g fill="#275046"><circle cx="-18" cy="-17" r="6.2"/><circle cx="21" cy="-17" r="6.2"/></g>
+<g fill="#fff"><circle cx="-16" cy="-19" r="2"/><circle cx="23" cy="-19" r="2"/></g>
+<g fill="#ffab84"><ellipse cx="-22" rx="6" ry="3.3"/><ellipse cx="24" rx="6" ry="3.3"/></g>
+<path d="M-6-2Q1 7 9-2" fill="none" stroke="#37573a" stroke-width="3" stroke-linecap="round"/>
+<g fill="#8ad16b" stroke="#579a5a" stroke-width="2"><path d="M-22 18q-9 13 0 12 12 1 10-12m34 0q9 13 0 12-12 1-10-12"/></g>
+</g>
+</g>
+<path d="M770 297c13 34 86 22 72-7-12-19-31 22 25 31M336 231q-12 18-36 14" stroke="#fff9e8" fill="none" stroke-linecap="round" stroke-width="2.8" stroke-dasharray="4 8"/>
+<g class="grove-wings"><g transform="translate(770 286) rotate(16) scale(.85)"><use xlink:href="#grove-butterfly"/></g>
+<g transform="translate(340 221) rotate(-31) scale(-.45 .45)"><use xlink:href="#grove-butterfly"/></g>
+</g><g fill="#fff" opacity=".85"><circle cx="260" cy="204" r="4"/><circle cx="384" cy="248" r="2.8"/><circle cx="829" cy="251" r="4.4"/><circle cx="721" cy="361" r="3.5"/><circle cx="290" cy="148" r="5"/></g>
+<use xlink:href="#grove-shine" x="362" y="186"/><use xlink:href="#grove-shine" x="729" y="244"/><use xlink:href="#grove-shine" x="348" y="353"/>
+<use xlink:href="#grove-bough"/><use xlink:href="#grove-bough" transform="translate(1080 0) scale(-.68 .68)"/>
+<path fill="url(#grove-dark)" d="M0 395q59-27 75 41 74-33 104 53 36 2 40 59 38 18 88 30 107 2 150 82H0zm1080-6q-61-2-74 68-57-15-85 37-69-7-91 74-154 7-217 92h467Z"/>
+<g color="#418f6c"><use xlink:href="#grove-tuft" transform="translate(69 614) rotate(12) scale(2.8)"/><use xlink:href="#grove-tuft" transform="translate(997 638) scale(2.9)"/></g>
+<g color="#81c965"><use xlink:href="#grove-tuft" transform="translate(174 631) scale(1.9)"/><use xlink:href="#grove-tuft" transform="translate(884 637) scale(1.6)"/><use xlink:href="#grove-tuft" transform="translate(735 647) scale(.88)"/><use xlink:href="#grove-tuft" transform="translate(330 643) scale(.63)"/></g>
+<path fill="url(#grove-edgelight)" d="M0 540q59-14 118 60 111-23 209 60H0Zm1080 19q-54-49-126 31-86-7-132 70h258Z"/>
+<use xlink:href="#grove-bloom" color="#fffdf1" transform="translate(60 532) rotate(-22) scale(1.27)"/><use xlink:href="#grove-bloom" color="#ff9e7c" transform="translate(127 569) rotate(0) scale(0.7)"/><use xlink:href="#grove-bloom" color="#ffe57e" transform="translate(195 541) rotate(22) scale(0.92)"/><use xlink:href="#grove-bloom" color="#fffdf1" transform="translate(295 609) rotate(-1) scale(0.66)"/><use xlink:href="#grove-bloom" color="#ff9e7c" transform="translate(368 631) rotate(21) scale(0.68)"/><use xlink:href="#grove-bloom" color="#ffe57e" transform="translate(704 618) rotate(-2) scale(0.55)"/><use xlink:href="#grove-bloom" color="#fffdf1" transform="translate(776 594) rotate(20) scale(0.95)"/><use xlink:href="#grove-bloom" color="#ff9e7c" transform="translate(839 581) rotate(-3) scale(0.8)"/><use xlink:href="#grove-bloom" color="#ffe57e" transform="translate(962 532) rotate(19) scale(1.22)"/><use xlink:href="#grove-bloom" color="#fffdf1" transform="translate(1029 511) rotate(-4) scale(0.7)"/><use xlink:href="#grove-bloom" color="#ff9e7c" transform="translate(919 629) rotate(18) scale(1.1)"/>
+<g opacity=".67"><use xlink:href="#grove-dabs" color="#cee98b" transform="translate(24 129) rotate(-40) scale(1)"/><use xlink:href="#grove-dabs" color="#bce882" transform="translate(124 65) rotate(1) scale(0.7)"/><use xlink:href="#grove-dabs" color="#266e60" transform="translate(904 27) rotate(-38) scale(0.65)"/><use xlink:href="#grove-dabs" color="#fffbb2" transform="translate(1008 51) rotate(3) scale(0.72)"/><use xlink:href="#grove-dabs" color="#cee98b" transform="translate(36 445) rotate(-36) scale(1.22)"/><use xlink:href="#grove-dabs" color="#bce882" transform="translate(130 485) rotate(5) scale(0.95)"/><use xlink:href="#grove-dabs" color="#266e60" transform="translate(84 623) rotate(-34) scale(0.7)"/><use xlink:href="#grove-dabs" color="#fffbb2" transform="translate(215 638) rotate(7) scale(0.88)"/><use xlink:href="#grove-dabs" color="#cee98b" transform="translate(290 590) rotate(-32) scale(0.94)"/><use xlink:href="#grove-dabs" color="#bce882" transform="translate(411 641) rotate(9) scale(0.57)"/><use xlink:href="#grove-dabs" color="#266e60" transform="translate(860 547) rotate(-30) scale(0.77)"/><use xlink:href="#grove-dabs" color="#fffbb2" transform="translate(952 502) rotate(11) scale(0.84)"/><use xlink:href="#grove-dabs" color="#cee98b" transform="translate(1027 611) rotate(-28) scale(1.35)"/><use xlink:href="#grove-dabs" color="#bce882" transform="translate(1033 445) rotate(13) scale(0.94)"/><use xlink:href="#grove-dabs" color="#266e60" transform="translate(831 638) rotate(-26) scale(0.88)"/></g>
+<g fill="#e2ec89"><use xlink:href="#grove-leaf" transform="translate(413 131) rotate(42) scale(.31)"/><use xlink:href="#grove-leaf" transform="translate(690 99) rotate(-13) scale(.33)"/><use xlink:href="#grove-leaf" transform="translate(403 646) rotate(12) scale(.62)"/><use xlink:href="#grove-leaf" transform="translate(680 628) rotate(-91) scale(.5)"/></g>
+<g color="#6cb470"><use xlink:href="#grove-tuft" transform="translate(101 676) rotate(-9) scale(1.27)"/><use xlink:href="#grove-tuft" transform="translate(948 686) rotate(11) scale(1.23)"/></g>
+<circle cx="867" cy="164" r="46" fill="url(#grove-light)" opacity=".4"/>
+<circle cx="274" cy="281" r="107" fill="url(#grove-light)" opacity=".36"/>
+<circle cx="888" cy="364" r="58" fill="url(#grove-light)" opacity=".31"/>
+</svg>

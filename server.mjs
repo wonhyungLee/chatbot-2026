@@ -54,7 +54,8 @@ const DEFAULT_CLASS_LESSONS = [
   { title:'환경 변화와 생물', assessment:{question:'사람이 숲의 나무를 베는 활동을 할 때 어떤 점을 살펴보면 좋을까요?',options:['숲 환경과 그곳 생물에게 미칠 수 있는 영향','먹이 사슬 화살표의 색','생물 이름의 글자 수'],answer:0,hint:'사람의 활동으로 달라지는 환경과 그곳에 사는 생물을 함께 생각해 봐요.',explanation:'어떤 생물에게 어떤 영향이 있는지는 사례 자료를 근거로 살펴봐야 해요.'} },
   { title:'생태계 지키기', assessment:{question:'생태계 보전 방법을 정할 때 먼저 하면 좋은 일은 무엇일까요?',options:['자료의 근거를 살펴보고 함께 토의하기','이유 없이 한 가지 방법만 정하기','생물의 생활 환경은 살펴보지 않기'],answer:0,hint:'여러 방법과 그 까닭을 살펴보고 알맞은 실천을 정해요.',explanation:'자료의 근거를 살펴 함께 토의한 뒤, 내가 실천할 일을 정해요.'} }
 ];
-const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js']);
+const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
+  'garden.js','studio.css','sprout-art.js','sprout-art.css','forest.svg','classroom.js','mystery.js','mystery-art.js','canopy.js']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
 function json(res, status, value) {
@@ -279,7 +280,11 @@ async function classApi(req,res,url){
     }
     if(req.method==='PATCH'&&subpath==='today'){
       let body;try{body=await readJsonBody(req,1024);}catch{return json(res,400,{error:'요청 내용을 확인해 주세요.'});}
-      if(!validToday(body.today))return json(res,400,{error:'차시는 1~5 사이로 정해 주세요.'});record.today=body.today;for(const student of record.students)student.assignedToday=body.today;await persistClassDb();return json(res,200,{today:record.today});
+      if(!validToday(body.today))return json(res,400,{error:'차시는 1~5 사이로 정해 주세요.'});
+      if(body.today!==record.today && liveSessionFor(classId)){
+        return json(res,409,{error:'수업 중에는 오늘 차시를 바꿀 수 없어요. 우리 반에서 수업을 종료한 뒤 변경해 주세요.'});
+      }
+      record.today=body.today;for(const student of record.students)student.assignedToday=body.today;await persistClassDb();return json(res,200,{today:record.today});
     }
     if(req.method==='POST'&&subpath==='live/start'){
       if(!limited(ip,'live-start',12))return json(res,429,{error:'잠시 후 수업을 시작해 주세요.'});
@@ -394,7 +399,10 @@ async function classApi(req,res,url){
     let body;try{body=await readJsonBody(req,1024);}catch{return json(res,400,{error:'답을 저장하지 못했어요.'});}
     if(!Number.isInteger(body.choiceIndex)||body.choiceIndex<0||body.choiceIndex>4||typeof body.attemptId!=='string'||! /^[A-Za-z0-9_-]{12,80}$/.test(body.attemptId))return json(res,400,{error:'답을 확인해 주세요.'});
     const db=await getClassDb();const found=findStudentByToken(db,body.token);if(!found)return json(res,403,{error:'개인 링크가 만료되었어요. 선생님께 새 링크를 요청해 주세요.'});
-    const {record,student}=found;const today=student.assignedToday;const lessonIndex=today<=1?0:today-2;const quiz=quizFor(record,lessonIndex);
+    const {record,student}=found;const today=student.assignedToday;const lessonIndex=today<=1?0:today-2;
+    // A student may leave an old quiz open while the teacher moves on.
+    if(body.lesson!==lessonIndex+1)return json(res,409,{error:'지금 수업의 퀴즈를 다시 열어 줘. 방금 고른 답은 기록하지 않았어.'});
+    const quiz=quizFor(record,lessonIndex);
     if(body.choiceIndex>=quiz.options.length)return json(res,400,{error:'보기 번호를 확인해 주세요.'});
     const attemptIdHash=sha256(body.attemptId);const previous=student.attempts.find(item=>item.attemptIdHash===attemptIdHash);if(previous)return json(res,200,{correct:previous.correct,attemptCount:student.attempts.filter(item=>item.lesson===lessonIndex+1).length,recorded:true,hint:previous.correct?undefined:quiz.hint,explanation:previous.correct?quiz.explanation:undefined});
     const attempts=student.attempts.filter(item=>item.lesson===lessonIndex+1);if(attempts.length>=MAX_ATTEMPTS_PER_LESSON)return json(res,429,{error:'이 퀴즈의 재도전 횟수를 다 썼어요. 선생님께 도움을 요청해 주세요.'});

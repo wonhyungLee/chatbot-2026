@@ -1,0 +1,79 @@
+// Only offer a card when its clues are still backed by this lesson.
+// These are conversation starters. No attempt or assessment records are created.
+const mysteries = [
+  ['frog','개구리',/메뚜기→개구리.*애벌레→개구리/u,
+    '메뚜기와 애벌레를 둘 다 먹는 나는 누구게?',
+    '두 화살표가 같은 곳에서 만나. 메뚜기 → ○○○, 애벌레 → ○○○.',
+    '메뚜기와 애벌레에서 출발한 두 화살표가 개구리에게 모여.',
+    '왜 화살표가 두 개나 필요해?'],
+  ['hopper','메뚜기',/풀→메뚜기→개구리(?!.*애벌레→개구리)/u,
+    '풀을 먹고 개구리에게 먹혀. 이 사슬에서 나는 누구게?',
+    '풀 → ○○○ → 개구리. 가운데 세 글자를 찾아봐.',
+    '풀에서 메뚜기로, 메뚜기에서 개구리로 화살표가 이어져.',
+    '화살표를 거꾸로 그리면 어떻게 돼?'],
+  ['sun','햇빛',/햇빛.*비생물/u,
+    '나는 숲을 환하게 비춰. 생물이 아닌 나는 뭘까?',
+    '물이나 흙과 같은 비생물 요소야. 해가 뜨면 볼 수 있어.',
+    '햇빛은 살아 있지 않지만 생물에게 영향을 주는 비생물 요소야.',
+    '숲의 생물과 비생물은 어떻게 달라?',['햇살','태양빛','해']],
+  ['tree','나무',/숲의?나무를베/u,
+    '사람들이 숲에서 나를 베면 환경이 달라져. 나는 뭘까?',
+    '숲에 뿌리를 내리고 자라. 두 글자야.',
+    '숲의 나무를 베면 그곳에 사는 생물에게 어떤 영향이 있을지 살펴봐야 해.',
+    '나무를 베면 무엇을 살펴봐야 해?'],
+  ['bottle','일회용품',/일회용품줄이기/u,
+    '한 번 쓰고 버리는 나를 줄이면 생태계를 지킬 수 있어. 나는 뭘까?',
+    '한 번이라는 뜻의 ‘일회’로 시작하는 네 글자야.',
+    '일회용품을 줄이는 건 생태계를 지키는 실천 방법이야.',
+    '학교에서 또 뭘 실천할 수 있어?',['일회용','1회용품','일회용물건']],
+  ['net','먹이그물',/먹이그물은여러먹이사슬/u,
+    '여러 먹이 사슬이 얽히자 내가 생겼어. 내 이름은?',
+    '여러 줄이 얽혀 있어. 먹이 ○○!',
+    '한 줄인 먹이 사슬이 여러 갈래로 얽히면 먹이그물이 돼.',
+    '먹이 사슬 두 개를 어떻게 이을까?',['그물']],
+  ['water','물',/물.*비생물.*연못/u,
+    '연못에서 수련을 띄우는 비생물 요소야. 나는 뭘까?',
+    '연못을 채우고 있어. 한 글자야.',
+    '물은 비생물 요소야. 연못에 함께 있는 수련과 개구리는 생물이지.',
+    '물과 수련은 무엇이 달라?',['연못물']],
+  ['snake','뱀',/개구리→뱀/u,
+    '이 사슬에서 개구리를 먹는 나는 누구게?',
+    '개구리 → ○. 사슬의 끝에 있고 한 글자야.',
+    '개구리에서 뱀으로 향하는 화살표는 뱀이 개구리를 먹는다는 뜻이야.',
+    '개구리는 무엇을 먹어?'],
+  ['grass','풀',/풀→메뚜기/u,
+    '나는 이 사슬의 맨 앞에 있어. 메뚜기가 나를 먹어. 나는 뭘까?',
+    '○ → 메뚜기. 메뚜기로 오는 화살표의 출발점을 찾아봐.',
+    '메뚜기가 풀을 먹으니까 풀에서 메뚜기로 화살표를 그려.',
+    '메뚜기 다음에는 누가 와?'],
+  ['trash','쓰레기',/쓰레기를?바르게버리기|연못주변의쓰레기/u,
+    '다 쓰고 버리는 나, 연못에 두고 가면 안 돼. 나는 뭘까?',
+    '정해진 곳에 분리해서 버려. ‘쓰’로 시작해.',
+    '쓰레기를 어디에 버리는지는 주변 환경에 영향을 줘.',
+    '주변 환경을 어떻게 지킬 수 있어?'],
+  ['arrow','화살표',/화살표는먹히는쪽에서먹는쪽/u,
+    '나는 먹히는 쪽에서 먹는 쪽을 가리켜. 나는 뭘까?',
+    '생물 사이에 그리는 이 표시의 이름이야. →',
+    '화살표를 그릴 때는 먹히는 쪽에서 출발해서 먹는 쪽으로 가.',
+    '화살표를 따라가면 무엇을 알 수 있어?']
+].map(([kind,answer,needs,clue,hint,why,next,also=[]])=>({kind,answer,needs,clue,hint,why,next,also}));
+
+const clean=text=>String(text||'').normalize('NFKC').replace(/\s/gu,'');
+export function lessonMysteries(lesson){
+  if(!lesson)return [];
+  return mysteries.filter(m=>[lesson.examples,lesson.keySentence].some(s=>m.needs.test(clean(s))));
+}
+
+// Match a short guess, including common Korean sentence endings. Other questions,
+// negation and explanations stay on the ordinary, guarded Solar conversation path.
+export function readGuess(card,text){
+  if(!card)return null;
+  const s=clean(text).replace(/[~!?.,ㅋㅎ♡…]+$/gu,'');
+  if(/^(?:힌트|단서)(?:를|한번|하나|만|더|좀|줘|주세요|줄래)*$|^(?:잘)?(?:몰라|모르겠어|모르겠어요|어려워)$/u.test(s))return {action:'hint'};
+  if(/^(?:정답|답)(?:(?:은|이|을)?(?:뭐야|알려줘|보기|보여줘))?$/u.test(s))return {action:'reveal'};
+  const core=s.replace(/^(?:(?:음|아마|아|혹시|그럼|정답은?|답은|내생각엔|내생각에는|나는|난|내가보기엔|초록아|분명|바로|이건|너는|넌|그건|이거는|저는|전|진짜|내답은))+/u,'');
+  const candidates=[...new Set([...mysteries.flatMap(m=>[m.answer,...m.also]),'애벌레','수련','흙','버섯','먹이사슬','생물','비생물','새','환경','서식지','생태계','생물요소'])].sort((a,b)=>b.length-a.length);
+  const guess=candidates.find(word=>core.startsWith(word)&&/^(?:야|이야|이다|다|요|이요|예요|이에요|인가|인가요|일까|일까요|겠지|지|이지|같아|인것같아|인거같아|인거같아요|인것같아요|일것같아|일거같아|라고생각해|이라고생각해|아닐까|맞아|가맞아|이맞아|입니다|일듯|일거야|같아요|이겠지|일지도)?$/u.test(core.slice(word.length)));
+  if(!guess)return null;
+  return {action:'guess',guess,found:guess===card.answer||card.also.includes(guess)};
+}

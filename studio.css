@@ -1,0 +1,363 @@
+
+/* Student space */
+:root{--ink:#193c35;--muted:#637471;--green:#087455;--fog:#f4f7f7;--hair:#e0e8e7;--glow:0 4px 12px #1c57440a,0 1px 2px #1c574408}
+body{background:var(--fog);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",Pretendard,"Noto Sans CJK KR","Malgun Gothic",sans-serif;letter-spacing:-.022em}
+button,select,input{font-family:inherit;letter-spacing:inherit}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #448fdd;outline-offset:2px}
+button{touch-action:manipulation;transition:background-color .16s ease,box-shadow .16s ease,transform .16s ease}
+button:active:not(:disabled){transform:scale(.976)}
+body:not(.demo-student-window):has(#studentView:not(.hidden)){background:linear-gradient(156deg,#f2fbf6,#f6f9fb 66%,#eaf5ee)}
+#globalTopbar .teacher-open{border:1px solid var(--hair);background:#fffd;color:var(--ink);padding:10px 16px;border-radius:30px}
+#startScreen{isolation:isolate;overflow:hidden;box-shadow:0 10px 50px #184a3510}
+#startScreen .start-forest{position:absolute;inset:0;pointer-events:none}
+#startScreen .start-forest img{object-fit:cover;object-position:center;width:100%;height:100%;display:block}
+#startScreen .start-scene{gap:clamp(7px,1.15vh,14px);z-index:1}
+#startScreen .hero-sprout{animation:none;width:clamp(175px,34dvh,285px);height:auto;max-width:60vw;aspect-ratio:1;filter:none;display:block;opacity:1;background:none;box-shadow:none;outline-offset:1px;transition:transform .25s ease}
+#startScreen .hero-sprout:hover:not(:disabled){transform:translateY(-4px) rotate(-3deg)}
+#startScreen .hero-sprout svg{display:block;width:100%;height:100%}
+#startScreen .start-speech{font-size:clamp(17px,2.7vh,23px);font-weight:750;background:white;color:#18483b;border:none;box-shadow:0 6px 30px #33645312}
+#startScreen .start-lesson{font-size:14px;font-weight:650;background:#fffffff0;border:1px solid #fffe;color:#215747;border-radius:25px;padding:6px 14px}
+#startScreen .start-chat-button{border-radius:32px;border:1px solid #086948;background:linear-gradient(#11805b,#07684a);color:#fff;min-height:52px;box-shadow:inset 0 1px 0 #ffffff26,0 6px 18px #085c3b33;font-size:17px;padding:10px 24px}
+.garden-key{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;flex-shrink:0;background:#fff;border:1px solid #cfe5d8;border-radius:28px;padding:7px 11px;font-size:13px;font-weight:700;color:#195b43;box-shadow:var(--glow);min-height:38px}
+.garden-key:hover{box-shadow:0 3px 14px #1467471d}
+.garden-key strong{font-size:12px;font-weight:600;color:#376953;font-variant-numeric:tabular-nums}
+#gardenHome{position:absolute;right:clamp(12px,2vw,24px);top:clamp(12px,2vw,23px);z-index:4}
+.leaf-count{display:flex}
+.leaf-mark{width:19px;height:19px;color:#cdded6}.leaf-mark.grown{color:#27915b}
+.leaf-count .leaf-mark+.leaf-mark{margin-left:-5px}
+#chatScreen{position:relative}
+#chatScreen .chat-header{gap:10px}
+#chatScreen .chat-avatar{padding:0;background:none;flex-shrink:0;width:44px;height:44px}
+#chatScreen .chat-avatar svg{width:100%;height:100%}
+#chatScreen .chat-heading{flex:1 1 auto;min-width:0}
+#chatScreen .chat-heading small{font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#chatScreen .chat-heading>span:last-child{min-width:0}
+#chatMessages .message-bubble{border:1px solid #e3ebe7;box-shadow:0 3px 12px #184b3410;color:#192f2b;background:#fff;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+#chatMessages .message-row.user .message-bubble{background:#087457;color:white;border-color:#087457}
+#chatMessages .message-row.bot>button[data-bud]{width:52px!important;height:52px!important;min-width:52px!important;flex:0 0 52px!important;padding:0!important;border:0;background:transparent;box-shadow:none;overflow:visible}
+#chatMessages .message-row.bot>button[data-bud] svg.bud-art,#chatMessages .nudge-reaction-character svg.bud-art{display:block!important;width:100%!important;height:100%!important;opacity:1!important}
+#chatMessages .nudge-reaction-row>.nudge-reaction-character{width:90px;height:90px;flex:0 0 90px}
+#chatScreen #suggestedQuestions .suggestion-chip{font-size:15px;font-weight:600;color:#1d5040;background:white;border:1px solid #dbe7e0;box-shadow:var(--glow)}
+#chatScreen #suggestedQuestions .suggestion-chip:hover{background:#edf9f1;border-color:#89bea0}
+#chatScreen #suggestedQuestions .suggestion-card{min-height:48px;padding:6px 14px;line-height:1.4}
+#chatScreen #questionForm{border-radius:26px;border:1px solid #d4e2dc;background:white;box-shadow:0 4px 22px #2c5c4710}
+#chatScreen #questionForm:focus-within{border-color:#159370;box-shadow:0 0 0 3px #16907113}
+#chatScreen .send-button{border-radius:50%;background:var(--green)}
+#chatScreen .chat-privacy{color:#5b6d68}
+#chatScreen .clue-hunt .word-gap{display:inline-flex;vertical-align:baseline;border-radius:10px;border:0;padding:4px 10px;color:#035139;background:#e1f6e9;font-weight:700;margin:0 4px}
+#chatScreen .clue-hunt p{line-height:1.9}
+#gardenDialog{width:min(440px,calc(100vw - 24px));padding:16px;background:#fff;border:0;color:var(--ink);border-radius:26px;max-height:94dvh;overflow-y:auto;box-shadow:0 24px 80px #09261d30}
+#gardenDialog::backdrop{background:#0d322a53;backdrop-filter:blur(6px)}
+#gardenDialog .dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:2px 4px 10px;background:#fff;border:0}
+#gardenDialog h2{font-size:21px;margin:0}
+#gardenDialog .section-kicker{font-size:12px;color:var(--green);margin:0 0 2px}
+.garden-stage{border-radius:20px;display:grid;place-items:center;padding:9px;background:radial-gradient(ellipse 100% 60% at 30% 120%,#b2e29b 60%,transparent 61%),radial-gradient(ellipse 90% 60% at 90% 115%,#ccebb3 70%,transparent 71%),linear-gradient(#dff4ff,#f6fcd8)}
+.garden-preview{width:clamp(84px,21dvh,160px);aspect-ratio:1}
+.garden-copy{border-radius:20px;background:#fffe;color:#19583d;font-size:13px;padding:5px 12px}
+.outfits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0}
+.outfits button,.garden-tasks button{color:var(--ink);background:#f6f8f7;border:1px solid transparent;border-radius:15px;display:grid;font-size:13px;font-weight:700;place-items:center;gap:2px;padding:6px 1px}
+.outfits button:disabled{opacity:.65;filter:saturate(.45)}
+.outfits button[aria-pressed=true]{background:#e6faed;box-shadow:inset 0 0 0 2px #238c5a}
+.outfits .bud-art{width:clamp(35px,8dvh,61px);height:auto}
+.outfits small,.garden-tasks small{font-size:11px;font-weight:500;color:#566b61}
+.garden-tasks button{grid-template-columns:22px 1fr auto 15px;text-align:left;justify-items:start;min-height:43px;background:white;width:100%;font-size:14px;gap:6px;padding:4px 6px}
+.garden-tasks button:not(:disabled):hover{background:#f3f7f5}
+.garden-tasks button:disabled{color:#518967;opacity:1}
+.garden-tasks i{font-size:17px;font-style:normal;color:#438063}
+.grove-note{text-align:center;font-size:12px;color:#557368;margin:6px 0 0;word-break:keep-all}
+.garden-reward{position:absolute;inset:64px 12px auto auto;z-index:8;background:#fffffff7;box-shadow:0 6px 24px #16352824;display:flex;gap:8px;padding:8px 15px 8px 8px;border-radius:18px;align-items:center;pointer-events:none;font-size:14px}
+.garden-reward span{width:48px;height:48px}.garden-reward small{display:block;font-size:12px;color:#546962}
+@media(prefers-reduced-motion:no-preference){.garden-reward{animation:leaf-toast 2.6s both ease-out}@keyframes leaf-toast{0%,100%{opacity:0;transform:translateY(8px) scale(.94)}12%,75%{opacity:1;transform:none}}}
+@media(max-width:660px){
+ #chatScreen .chat-header{gap:5px;flex-wrap:wrap;height:auto}
+ #chatScreen .chat-avatar{display:none}
+ .demo-student-embedded #chatScreen .chat-header{flex-wrap:nowrap}
+ #gardenOpen .leaf-count svg+svg{display:none}
+ #gardenOpen{gap:4px;padding:5px 8px;font-size:12px}
+ #chatScreen .chat-heading small{font-size:11px}
+ #chatMessages .message-row.bot>button[data-bud]{width:43px!important;height:43px!important;min-width:43px!important;flex:0 0 43px!important}
+ #chatScreen #suggestedQuestions .suggestion-chip{font-size:14px}
+ #chatScreen #suggestedQuestions .suggestion-card{min-height:40px}
+}
+@media(max-height:610px){#startScreen .hero-sprout{width:clamp(105px,30dvh,170px)}#startScreen .start-scene{gap:6px;padding-top:20px}#startScreen .start-speech{font-size:17px;padding:9px 15px}#startScreen .start-chat-button{min-height:42px;padding:7px 17px}}
+@media(max-width:470px){#gardenOpen .grove-name{display:none}#gardenOpen .leaf-count svg:first-child{color:var(--green)}#chatScreen .chat-header-actions{gap:4px}#chatScreen .header-action{padding:6px;font-size:12px}#chatScreen .chat-heading strong{font-size:15px}}
+
+/* Classroom: class context, then assessment, then one sortable roster. */
+#teacherView{color:#1b302f;--accent:#077354;--subtle:#526b69;--line:#e1e8e7;font-variant-numeric:tabular-nums}
+#teacherView [hidden]{display:none!important}
+#teacherView .teacher-topbar{display:flex;flex-flow:row wrap;align-items:center;gap:12px;border-bottom:0;padding:8px 0 10px;background:transparent}
+.teacher-logo{display:flex;align-items:center;gap:9px;color:#104e39;font-size:20px;font-weight:800;letter-spacing:-.05em;margin-right:10px}
+.teacher-logo span{position:relative;display:block;width:33px;height:33px;border-radius:11px;background:linear-gradient(145deg,#1d946c,#036c50);box-shadow:inset 0 1px #ffffff35,0 2px 4px #12332a10}
+.teacher-logo span::before,.teacher-logo span::after{content:"";display:block;position:absolute;background:#cefa96;width:12px;height:15px;top:7px;left:16px;border-radius:94% 5% 88% 6%;transform:rotate(-2deg)}
+.teacher-logo span::after{width:10px;height:12px;top:10px;left:5px;transform:scaleX(-1) rotate(3deg);background:#fff}
+#teacherMainTabs{background:#e7edec;border:0;box-shadow:none;border-radius:13px;margin:0;padding:3px;gap:3px}
+#teacherMainTabs button{border-radius:10px;font-weight:700;min-height:36px;background:transparent;color:#576b68;box-shadow:none;border:0;padding:7px 20px;font-size:14px}
+#teacherMainTabs .active{background:white;color:#12634d;box-shadow:0 1px 4px #163c2b1a,0 1px 2px #163c2b0a}
+#teacherView .teacher-top-actions{margin-left:auto;gap:6px;flex-wrap:wrap}
+#teacherView .teacher-top-actions>button,#teacherView .teacher-menu>summary{background:#fff;border:1px solid var(--line);border-radius:11px;color:#324944;box-shadow:none;font-size:13px;font-weight:600;padding:6px 13px;min-height:36px}
+#teacherView .teacher-top-actions>button:hover,#teacherView .teacher-menu>summary:hover{background:#edf3f2}
+#teacherView .teacher-workspace{margin-top:0}
+#teacherPanel .classroom-screen .classroom-controls-row{
+  display:flex;align-items:center;flex-flow:row wrap;padding:14px 16px;gap:12px;
+  background:#fff;border:1px solid var(--line);box-shadow:var(--glow);border-radius:20px;min-width:0
+}
+#teacherPanel .classroom-controls-row .classroom-today-context{align-self:stretch;justify-content:center;min-width:84px;display:flex;flex-direction:column;gap:2px;min-height:52px;border:0;padding:6px 15px;border-radius:13px;background:#e8f6f0;color:#075a42}
+#teacherPanel .classroom-today-context small{font-size:12px;color:#387257;font-weight:600}
+#teacherPanel .classroom-today-context strong{font-size:19px;font-weight:750}
+#teacherPanel .classroom-controls-row>label{width:auto;min-width:0;gap:5px;flex:1 1 148px;display:grid;align-self:center;max-width:none}
+#teacherPanel .classroom-controls-row .classroom-lesson-picker{flex:1.4 1 214px}
+#teacherPanel .classroom-controls-row label span{color:#5b716c;font-size:12px;font-weight:650}
+#teacherPanel .classroom-controls-row select,#teacherPanel #rosterOrder,#rosterSearch{
+  min-width:0;min-height:38px;max-width:100%;height:38px;line-height:1.4;border-radius:11px;
+  border:1px solid #dfe7e5;background-color:#f7f9f9;color:#243e38;padding:6px 9px;box-shadow:none;font-size:14px;font-weight:600
+}
+#teacherPanel .classroom-controls-row select{width:100%;text-overflow:ellipsis}
+#teacherPanel .classroom-roster-actions{display:flex;flex-flow:row wrap;gap:7px;align-items:center;min-width:0;flex:1 1 460px;justify-content:flex-end}
+#teacherPanel :is(.classroom-roster-actions,.demo-presentation-actions) button,#teacherPanel .roster-toolbar button,#detailPaging button{
+  display:inline-flex;justify-content:center;align-items:center;white-space:nowrap;
+  min-height:36px;font-size:13px;line-height:1.4;font-weight:650;color:#36534d;border:1px solid #dfe6e4;
+  border-radius:11px;padding:7px 12px;background:white;box-shadow:var(--glow)
+}
+#teacherPanel #classroomLiveBar{min-width:0;max-width:100%;display:flex;align-items:center;gap:10px;border:0;box-shadow:none;background:transparent;justify-content:flex-end;flex:1 1 274px;padding:0;margin:0}
+#teacherPanel #classroomLiveBar .live-start-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+#teacherPanel #classroomLiveBar .live-start-copy strong{display:none}
+#teacherPanel #classroomLiveBar .live-start-copy span{font-size:12px;line-height:1.4;color:#687b77;overflow-wrap:anywhere;word-break:keep-all}
+#teacherPanel #classroomLiveBar .live-connection-state{font-size:12px;font-weight:600;color:#49635b;white-space:nowrap}
+#teacherPanel #classroomLiveBar .live-connection-state::before,#demoPresentationStatus.is-connected::before{content:"";display:inline-block;border-radius:50%;background:#91a39f;width:7px;height:7px;margin-right:5px;vertical-align:2px}
+#teacherPanel #classroomLiveBar:has(.is-live) .live-connection-state::before,#demoPresentationStatus.is-connected::before{background:#0daa73;box-shadow:0 0 0 3px #15a77414}
+#teacherPanel #liveToggle{min-height:44px;padding:10px 20px;font-size:15px;color:#fff;background:#087455;border:1px solid #05674d;border-radius:14px;box-shadow:inset 0 1px #ffffff2e,0 4px 9px #08563d19;flex:0 0 auto}
+#teacherPanel #liveToggle::before{content:"";margin-right:9px;border-style:solid;border-color:transparent transparent transparent currentColor;border-width:6px 0 6px 9px}
+#teacherPanel #liveToggle.is-live{color:#b43835;background:#fff1ef;border-color:#f6d7d3;box-shadow:none}
+#teacherPanel #liveToggle.is-live::before{width:10px;height:10px;border-radius:2px;background:currentColor;border:0}
+#teacherPanel #demoPresentationControls{display:flex;align-items:center;flex-flow:row wrap;gap:10px;justify-content:flex-start;order:4;flex:1 0 100%;width:100%;min-width:0;margin:0;border:0;border-top:1px solid #ebefee;border-radius:0;padding:10px 0 0;background:transparent}
+#teacherPanel #demoPresentationControls .demo-student-picker{display:flex;align-items:center;gap:9px;min-width:0;flex:0 1 auto;white-space:nowrap}
+#teacherPanel #demoPresentationStudent{min-width:104px;width:auto;max-width:190px;min-height:34px;height:34px}
+#teacherPanel .demo-presentation-actions{display:flex;align-items:center;gap:6px;flex:0 1 auto}
+#teacherPanel #toggleSplitDemo{background:#e2f5ed;color:#07694d;border-color:#d7ebe4}
+#teacherPanel #demoPresentationStatus{color:#61716e;font-size:13px;margin-left:auto;flex:0 0 auto}
+#teacherPanel #demoPresentationStatus.is-connected{color:#006e4f;font-weight:650}
+#teacherPanel .classroom-screen:not(.is-split-demo) #classroomSummary{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px;margin:12px 0 14px}
+#classroomSummary button.summary-filter{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;align-items:center;justify-items:start;text-align:left;gap:1px 12px;background:white;color:#1c3530;border:1px solid #e0e7e5;box-shadow:var(--glow);border-radius:16px;min-height:72px;padding:9px 16px}
+#classroomSummary button.summary-filter i{display:block;width:32px;height:32px;grid-row:1/3;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--tint) var(--slice),#e9eeed 0);mask:radial-gradient(transparent 47%,black 50%)}
+#classroomSummary button.summary-filter span{font-size:22px;color:inherit;line-height:1.2;font-weight:750}
+#classroomSummary button.summary-filter small{font-size:13px;line-height:1.35;color:#516865;font-weight:550;word-break:keep-all}
+#classroomSummary button.summary-filter.active{box-shadow:inset 0 0 0 1px var(--tint);border-color:var(--tint);background:color-mix(in srgb,var(--tint) 5%,white)}
+#teacherPanel #classroomSummary button:hover{border-color:var(--tint);transform:translateY(-1px)}
+#teacherPanel .roster-toolbar{display:flex;align-items:center;flex-flow:row wrap;min-height:0;gap:10px;justify-content:flex-start;margin:14px 0 10px}
+#teacherPanel .roster-toolbar>div:first-child{display:flex;align-items:center;flex-flow:row wrap;gap:9px;min-width:0;flex:1 1 auto}
+#teacherPanel .roster-toolbar h3{font-size:19px;margin:0;letter-spacing:-.04em;color:#1d3532}
+#rosterSortCaption{display:none}
+#teacherPanel .roster-result-scope{color:#607572;font-weight:550;margin:0;font-size:13px}
+#teacherPanel .class-chart-actions{display:flex;align-items:center;gap:6px;flex-flow:row wrap;margin:0}
+#teacherPanel #reviewRound{background:#fff5e8;border-color:#f3debd;color:#905213}
+#teacherPanel .roster-toolbar #toggleHelpQuick.needs-care,#teacherPanel .roster-toolbar button[aria-pressed=true],#teacherPanel .roster-toolbar button[aria-expanded=true]{color:#fff;background:#086949;border-color:transparent}
+#teacherPanel .roster-toolbar .roster-search{min-width:0;max-width:220px;flex:0 1 194px}
+#teacherPanel #rosterOrder{font-size:13px;width:auto;background-color:white}
+#teacherPanel #rosterSearch{background:white;width:100%;font-size:14px;padding-left:13px;font-weight:500}
+#teacherPanel #classroomRoster .roster-table-wrap{border:1px solid #e0e7e5;border-radius:17px;background:#fff;box-shadow:var(--glow)}
+#teacherPanel .roster-table thead th{background:#f7f9f9;color:#536865;font-size:13px;min-height:40px;font-weight:650;padding-block:10px;border-color:#e6ebea}
+#teacherPanel .roster-table tbody td{border-color:#edf1f0;padding-block:9px;font-size:14px;background:#fff}
+#teacherPanel .roster-table .roster-row:hover td{background:#f6faf9}
+#teacherPanel .roster-name{color:#1e3430;font-weight:700;gap:10px}
+#teacherPanel .student-number{display:inline-grid;place-items:center;background:#ecf3f0;border-radius:10px;color:#345f50;min-width:30px;min-height:30px}
+#teacherPanel .roster-table .is-demo-selected td{background:#ecf8f2}
+#teacherPanel .roster-table .is-demo-selected{outline:none;box-shadow:none}
+#teacherPanel .roster-table .is-demo-selected .student-number{color:#fff;background:#097655}
+#teacherPanel .roster-table .is-demo-selected td:first-child{box-shadow:inset 3px 0 #13805e}
+#teacherPanel .roster-table .next-cell{font-size:13px;color:#465d56;line-height:1.6}
+#teacherPanel .row-actions .row-action{font-size:13px;padding:6px 10px;min-height:34px;border-radius:10px}
+#teacherPanel .row-actions .followup-row-action{color:#0a6145;background:#e8f5ee;border:1px solid #e2f3e9}
+#teacherPanel .row-actions .quiet{color:#40514e;background:#f5f7f7;border-color:transparent}
+#teacherPanel .status-pill{font-weight:650;border-radius:9px;line-height:1.4;white-space:nowrap;font-size:13px}
+#teacherPanel .status-pill.first-correct{color:#0c714e;background:#e4f7ed}
+#teacherPanel .status-pill.supplement{color:#935014;background:#fff0da}
+#teacherPanel .status-pill.hint-success{color:#2d5da9;background:#eaf2ff}
+#teacherPanel .status-pill.not-attempted{color:#576874;background:#f0f3f5}
+#teacherPanel .status-pill.followup-done{color:#634b99;background:#f2eefb}
+#teacherPanel .classroom-screen.is-split-demo{gap:14px}
+#teacherPanel .is-split-demo .classroom-controls-row{padding:10px 12px;gap:8px}
+#teacherPanel .is-split-demo .classroom-roster-actions{flex:1 0 100%;order:2}
+#teacherPanel .is-split-demo #classroomLiveBar{justify-content:space-between}
+#teacherPanel .is-split-demo #classroomLiveBar .live-start-copy{margin-right:auto}
+#teacherPanel .is-split-demo #liveToggle{min-height:36px;font-size:14px;padding:7px 17px;border-radius:11px}
+#teacherPanel .is-split-demo .split-teaching-tip{background:#e5f4ee;border:1px solid #d6eee3;padding:9px 12px;color:#1c503f;border-radius:13px;margin:8px 0;word-break:keep-all;line-height:1.5}
+#teacherPanel .is-split-demo .roster-toolbar{gap:6px;margin:7px 0}
+#teacherPanel .is-split-demo .roster-toolbar>div:first-child{gap:6px}
+#teacherPanel .is-split-demo .roster-toolbar h3{font-size:16px}
+#teacherPanel .is-split-demo .roster-toolbar button{padding:6px 8px;font-size:12px;min-height:32px}
+#teacherPanel .is-split-demo #rosterSearch,#teacherPanel .is-split-demo #rosterOrder{font-size:12px;min-height:33px;height:33px}
+#teacherPanel .is-split-demo .roster-search{flex:1 1 110px}
+#teacherPanel .is-split-demo .roster-table td{padding-block:7px}
+#teacherPanel .is-split-demo .row-actions button{min-height:32px;font-size:12px}
+#teacherPanel .is-split-demo #classroomSplitStudentPanel{border:1px solid #d8e4e0;background:white;border-radius:21px;box-shadow:0 8px 30px #1b3a3210}
+#teacherPanel .classroom-split-heading{background:#fff;padding:9px 14px;border-bottom:1px solid #e0ebe4}
+#teacherPanel .classroom-split-heading #closeSplitDemo{background:#f2f6f4;border:0;color:#376155;border-radius:10px}
+#teacherPanel #demoSplitStudentFrame{width:100%;margin:0;border:0}
+#classStudentDialog{border:0;background:#fff;border-radius:24px;max-height:92dvh}
+#detailPaging{display:flex;justify-content:space-between;align-items:center;color:#42635c;background:#f5f8f7;border-radius:14px;padding:5px 8px;gap:8px;margin:8px 0;font-weight:650;font-size:14px}
+#detailPaging button:disabled{opacity:.36}
+#classStudentDialog .detail-focus{background:#f5faf8;border:1px solid #deeee5;border-radius:16px}
+#classStudentDialog .followup-action{color:white;background:#067653;border-radius:10px;min-height:40px}
+#classStudentDialog::backdrop{background:#102c2659;backdrop-filter:blur(4px)}
+#teacherPanel .classroom-controls-row :is(button,select):enabled:hover,#teacherPanel .roster-toolbar button:enabled:hover,#teacherPanel .row-action:enabled:hover,#detailPaging button:enabled:hover{filter:brightness(.955)}
+@media(min-width:1200px){
+ #teacherPanel .is-split-demo .classroom-controls-row{display:grid;grid-template-columns:auto minmax(0,1.3fr) minmax(0,1fr);gap:8px}
+ #teacherPanel .is-split-demo .classroom-controls-row>label,#teacherPanel .is-split-demo .classroom-controls-row>.classroom-today-context{grid-column:auto;grid-row:1}
+ #teacherPanel .is-split-demo #demoPresentationControls{grid-column:1/3;grid-row:2;order:2;gap:9px;border:0;padding:0}
+ #teacherPanel .is-split-demo .classroom-roster-actions{grid-column:3;grid-row:2}
+ #teacherPanel .is-split-demo #classroomLiveBar{justify-content:flex-end;gap:9px}
+ #teacherPanel .is-split-demo #classroomLiveBar .live-start-copy{display:none}
+ #teacherPanel .is-split-demo #demoPresentationStatus{font-size:12px;margin-left:0}
+}
+@media(max-width:1099px){
+ #teacherView .teacher-logo{display:none}
+ #teacherPanel .classroom-controls-row>label{flex:1 1 110px}
+ #teacherPanel .is-split-demo .classroom-today-context{padding:6px;min-width:56px}
+ #teacherPanel .classroom-controls-row .classroom-lesson-picker{flex:1 1 130px}
+ #teacherPanel .classroom-roster-actions{flex-basis:100%}
+ #teacherPanel #classroomSummary button{padding:8px;gap:2px 8px}
+ #teacherPanel .roster-toolbar{gap:6px}
+ #teacherPanel .roster-toolbar>div:first-child{flex-basis:100%}
+ #teacherPanel .roster-toolbar .roster-search{max-width:none;flex:1 1 130px}
+}
+@media(max-width:760px){
+ #teacherView .teacher-topbar{gap:6px}
+ #teacherView .teacher-top-actions{width:100%;margin:0;display:flex;justify-content:flex-start;gap:4px}
+ #teacherView .teacher-top-actions>button,#teacherView .teacher-menu>summary{font-size:12px;padding:6px 8px}
+ #teacherPanel .classroom-screen:not(.is-split-demo) #classroomSummary{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:9px 0}
+ #teacherPanel #classroomSummary button{padding:6px;gap:2px 6px;min-height:54px;border-radius:12px}
+ #teacherPanel #classroomSummary button i{width:22px;height:22px}
+ #teacherPanel #classroomSummary button small{font-size:11px}
+ #teacherPanel #classroomSummary button span{font-size:17px}
+ #teacherPanel .classroom-screen .classroom-controls-row{padding:10px;gap:7px}
+ #teacherPanel .classroom-controls-row #demoPresentationControls{gap:6px}
+ #teacherPanel #demoPresentationControls .demo-student-picker{flex:1 1 auto}
+ #teacherPanel #demoPresentationStatus{margin:0}
+ #teacherPanel .demo-presentation-actions{gap:5px;flex-wrap:wrap}
+ #teacherPanel .roster-toolbar h3{font-size:17px}
+ #teacherPanel .roster-toolbar button{padding:6px 8px;font-size:12px}
+ #teacherPanel .roster-toolbar .class-chart-actions{flex-wrap:wrap}
+ #teacherPanel .roster-toolbar>div:first-child{gap:6px}
+ #teacherPanel .roster-table-wrap{max-width:100%}
+ #teacherPanel .roster-card{background:white;border:1px solid var(--line);box-shadow:var(--glow);border-radius:16px}
+}
+@media(prefers-reduced-motion:reduce){:is(button,.bud-art,.bud-art *,#startScreen .hero-sprout,#chatScreen .message-row,#chatScreen .nudge-reaction-character){animation:none!important;transition:none!important}}
+
+/* Small blossoms appear as a child takes part. */
+.garden-stage{position:relative;overflow:hidden;isolation:isolate}
+.grove-seedlings{position:absolute;inset:0;pointer-events:none;z-index:0}
+.garden-copy,.garden-preview{z-index:1}
+.grove-seedlings i{position:absolute;width:4px;height:28px;border-radius:100%;background:#338255;bottom:11%;left:17%;transform:rotate(-10deg);opacity:0;transform-origin:center bottom;--petal:#fffefa}
+.grove-seedlings i::before{content:"";display:block;position:absolute;top:-7px;left:-4px;width:12px;height:12px;border-radius:50%;background:#ffc449;box-shadow:0 -9px var(--petal),8px -3px var(--petal),5px 7px var(--petal),-5px 7px var(--petal),-8px -3px var(--petal)}
+.grove-seedlings i::after{content:"";position:absolute;top:40%;left:1px;width:16px;height:9px;border-radius:100% 0;background:#499e4e}
+.grove-seedlings i:nth-child(2){left:79%;bottom:12%;height:34px;--petal:#ffb899;transform:rotate(10deg)}
+.grove-seedlings i:nth-child(3){left:87%;bottom:9%;height:24px;--petal:#fff8b9;transform:rotate(19deg)}
+[data-growth="1"]>.grove-seedlings i:first-child,[data-growth="2"]>.grove-seedlings i:nth-child(-n+2),[data-growth="3"]>.grove-seedlings i{opacity:1}
+#startScreen .grove-seedlings i{bottom:10%;scale:1.45}
+#chatMessages .sprout-mood-avatar[data-bud]{animation:none!important}
+#chatMessages .sprout-mood-avatar[data-bud]::after{content:none!important}
+#chatScreen .chat-header #gardenOpen{margin-left:auto}
+#chatScreen .chat-header #askSolarExample{margin-left:0}
+#chatScreen .chat-header .chat-heading small{max-width:100%}
+#chatScreen .chat-header .chat-heading strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chatScreen .chat-header .chat-heading,#chatScreen .chat-header .chat-heading>span:last-child{flex:1 1 0%;min-width:0}
+#chatScreen .chat-header #gardenOpen:not(.hidden){display:inline-flex}
+#chatMessages .nudge-reaction-character>svg.bud-art{filter:none}
+@media(max-width:440px){
+ #chatScreen:not(.hidden) .chat-header{flex-wrap:nowrap;padding-inline:0;min-height:54px}
+ #chatScreen .chat-header-actions .header-action{font-size:11px;padding:5px;min-height:34px}
+ #chatScreen .chat-header .chat-back{min-width:32px;width:32px;height:34px;padding:3px}
+ #chatScreen .chat-header #gardenOpen{min-height:34px;padding:4px 6px}
+ #chatScreen .chat-header .chat-heading small{display:none}
+ #chatScreen .chat-header .chat-heading strong{font-size:14px}
+ #chatMessages .nudge-reaction-row>.nudge-reaction-character{width:68px;height:68px;flex-basis:68px}
+ #startScreen .grove-seedlings i{bottom:6%;scale:1}
+}
+@media(max-width:370px){#chatScreen .chat-header #newStart{font-size:10px;max-width:36px;white-space:normal;line-height:1.25}}
+@media(max-height:480px){#gardenHome{top:5px;right:5px;font-size:11px;min-height:28px;padding:4px 8px}#gardenHome .grove-name{display:none}#startScreen .start-speech{font-size:15px}}
+@media(prefers-reduced-motion:no-preference){.grove-seedlings i{transition:opacity .4s ease}}
+
+/* Short invitations, in place of another navigation screen. */
+#chatScreen{
+  background-color:#f1f8f4;
+  background-image:radial-gradient(ellipse at 14% 94%,#e1f3e8,transparent 52%),linear-gradient(172deg,#f8fbf9,#eef7f3);
+}
+#chatScreen.is-first-turn #chatMessages{max-width:564px;padding-top:clamp(8px,4.7vh,55px);max-height:none}
+#chatScreen.is-first-turn #suggestedQuestions{flex-wrap:nowrap}
+#chatScreen.is-first-turn #chatMessages .message-row.bot{align-items:center}
+#chatScreen.is-first-turn #chatMessages .message-row.bot>button[data-bud]{flex-basis:76px!important;width:76px!important;min-width:76px!important;height:76px!important}
+#chatScreen #suggestedQuestions .mystery-invite{
+  display:flex;flex-flow:row nowrap;flex:none;gap:12px;align-items:center;
+  min-height:88px;padding:7px 15px 7px 4px;border:1px solid #b2dec7;border-radius:18px;
+  background:linear-gradient(110deg,#d4f3e4,#effaee 64%,#f5f9e4);color:#143e35;
+  box-shadow:0 3px 13px #19552c09,inset 0 1px 2px #fff9;text-align:left;
+}
+#chatScreen #suggestedQuestions .mystery-invite:hover{background:linear-gradient(105deg,#c4edd7,#ecf9db);border-color:#67b091}
+.mystery-picture{display:block;flex:none;width:110px;line-height:0}
+.mystery-picture svg{width:100%;height:auto;display:block;overflow:visible}
+.mystery-subject{transform-box:fill-box;transform-origin:center bottom}
+.mystery-title{flex:1;display:grid;gap:4px;word-break:keep-all}
+.mystery-title b{font-size:13px;color:#157351;letter-spacing:.025em}
+.mystery-title .suggestion-label{line-height:1.42;font-size:16px;font-weight:720;white-space:normal}
+#chatScreen .mystery-invite .suggestion-arrow{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#fff;color:#277b5e;font-size:25px;line-height:1;flex:none}
+#chatMessages .mystery-graphic{display:flex;align-items:center;gap:7px;margin:-4px 0 6px -5px;
+  background:linear-gradient(115deg,#e3f8ec,#fafbea);border-radius:15px;padding:2px 12px 2px 1px}
+.mystery-graphic strong{font-size:17px;color:#1c624a;word-break:keep-all}
+.mystery-graphic .mystery-picture{width:96px;max-width:47%}
+.mystery-graphic .revealed+strong{font-size:20px}
+#chatScreen #questionForm.guessing{border-color:#6dc39b;background:linear-gradient(90deg,#f5fff8,#fff)}
+#chatScreen #questionForm input{background:none}
+#chatScreen .send-button{overflow:hidden}
+#chatScreen .send-button:disabled{opacity:.45}
+#chatScreen #questionForm.writing .send-button{background:#087952;box-shadow:0 3px 10px #15825345}
+#chatScreen.has-interacted #suggestedQuestions{align-content:flex-start}
+#chatScreen.has-interacted #suggestedQuestions .suggestion-chip{flex-shrink:0;max-width:100%;white-space:normal}
+#chatScreen.has-interacted #suggestedQuestions button[data-question]:first-child{background:#e1f4e9;border-color:#afd9c2;color:#075335}
+#chatScreen #suggestedQuestions :is([data-intent=mystery],[data-intent=hint]):not(.mystery-invite){background:#fff9e7;border-color:#f7e4af;color:#775211}
+#chatScreen #chatMessages .message-row{flex-shrink:0}
+#chatScreen #chatMessages .message-row.user .message-bubble{border-radius:20px 20px 6px 20px}
+#chatScreen #chatMessages .message-row.bot:not(.nudge-reaction-row) .message-bubble{border-radius:20px 20px 20px 6px}
+#chatScreen #chatMessages .message-row.question-pending .message-text{font-size:14px;color:#4c7060}
+#chatScreen #chatMessages .question-pending .message-bubble{background:#fbfffc}
+#canopy{margin:12px 0 10px;min-height:0;flex:none}
+.is-split-demo #canopy{margin:7px 0}
+#teacherPanel .is-split-demo #canopy .ch-plant{min-width:61px;flex-basis:61px}
+#teacherPanel .is-split-demo #canopy .ch-label{padding-inline:4px}
+.detail-help{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #f4d4dd;background:#fff1f5;color:#8c254b;font-weight:700;border-radius:14px;padding:8px 12px;margin-bottom:10px;font-size:14px}
+.detail-help.resolved{background:#e6f8ee;color:#156346;border-color:#c1eacb}
+#classStudentDialog .detail-help button{background:#a63056;color:white;border:0}
+@media(max-width:540px),(max-height:710px){
+  #chatScreen.is-first-turn #chatMessages{padding:6px 3px 1px;flex:0 0 auto}
+  #chatScreen.is-first-turn #chatMessages .message-row.bot>button[data-bud]{width:52px!important;height:52px!important;min-width:52px!important;flex-basis:52px!important}
+  #chatScreen #suggestedQuestions .mystery-invite{min-height:74px;gap:7px;padding:7px 10px 7px 3px}
+  .mystery-title .suggestion-label{font-size:14px}
+  .mystery-title b{font-size:12px}
+  .mystery-picture{width:78px}
+  #chatScreen.has-interacted #suggestedQuestions{gap:5px;max-height:100px;min-height:0}
+  #chatScreen.has-interacted #suggestedQuestions .suggestion-chip{min-height:39px;font-size:13px;padding:6px 10px;gap:6px}
+}
+@media(prefers-reduced-motion:no-preference){
+  #chatScreen .message-row:not(.nudge-reaction-row)>.message-bubble{animation:message-appear .31s cubic-bezier(.19,.85,.35,1.18) both;transform-origin:bottom left}
+  #chatScreen .message-row.user>.message-bubble{transform-origin:bottom right;animation-duration:.22s}
+  #chatScreen #suggestedQuestions .suggestion-chip{animation:next-step .27s cubic-bezier(.23,1,.32,1) both}
+  #chatScreen #suggestedQuestions .suggestion-chip:nth-child(2){animation-delay:45ms}
+  #chatScreen #suggestedQuestions .suggestion-chip:nth-child(3){animation-delay:80ms}
+  #chatScreen #suggestedQuestions .suggestion-chip:nth-child(n+4){animation-delay:115ms}
+  .mystery-picture:not(.revealed) .mystery-subject{animation:peek-out 1.9s ease-in-out 2}
+  .mystery-picture.revealed .mystery-subject{animation:meadow-jump .7s cubic-bezier(.28,.05,.32,1.07) .09s both}
+  #gardenDialog[open],#classStudentDialog[open]{animation:sheet-in .24s cubic-bezier(.15,.75,.26,1.04)}
+  #chatScreen .question-pending .message-text{animation:soft-ink 1.45s ease-in-out 8}
+  #chatScreen .send-button,#chatScreen #questionForm,#teacherPanel .row-action{transition:background .22s,border-color .22s,box-shadow .22s,transform .16s}
+  #teacherPanel .row-action:active,#chatScreen .send-button:active{transform:scale(.95)}
+  #teacherPanel .needs-care:not(:active){animation:help-light 1.4s ease-in-out 2}
+}
+@keyframes message-appear{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes next-step{from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}
+@keyframes sheet-in{from{opacity:.15;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes soft-ink{50%{opacity:.62}}
+@keyframes peek-out{0%,100%{transform:none}25%{transform:translateY(-3px) rotate(-7deg)}60%{transform:rotate(5deg)}}
+@keyframes meadow-jump{0%{transform:translateY(6px) scale(.66);opacity:0}28%{transform:scale(1.03,.86);opacity:1}54%{transform:translateY(-9px) rotate(-5deg)}76%{transform:scale(1.05,.95)}100%{transform:none}}
+@keyframes help-light{50%{box-shadow:0 0 0 5px #e7517526}}
+@media(prefers-reduced-motion:reduce){
+  #studentView *,#teacherView *,dialog *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}

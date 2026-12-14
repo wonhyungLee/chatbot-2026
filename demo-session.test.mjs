@@ -28,7 +28,7 @@ function setup(){
   runInNewContext(extract('function receiveDemoPresentationMessage(','function ensureDemoPresentation('),teacher);
   const deliver = data => teacher.receiveDemoPresentationMessage({data:{sessionId:'demo1',studentNumber:1,...data}});
   const student={
-    document:{createElement:node,querySelector:node},SPROUT_REACTION_SVG:'',scrollChatToLatest(){},
+    document:{createElement:node,querySelector:node},SPROUT_REACTION_SVG:()=>'',scrollChatToLatest(){},
     demoStudentChannel:{postMessage:deliver},demoStudentSessionId:'demo1',demoStudentNumber:1,
     demoStudentClientId:'a',finishNudgeReaction(){}
   };

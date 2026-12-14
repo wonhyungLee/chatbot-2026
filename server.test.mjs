@@ -140,6 +140,46 @@ test('답변 API는 자료 검색·주제 안내·차단·출처를 안전하게
   }
 });
 
+test('진행 중인 학급의 차시를 보호하고 수업 변경 전 퀴즈 답을 새 차시에 기록하지 않는다',async()=>{
+  const folder=await mkdtemp(path.join(tmpdir(),'choroki-lesson-change-'));
+  setClassStorePathForTests(path.join(folder,'classes.json'));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const base=`http://127.0.0.1:${server.address().port}/api`;
+  const send=(route,body,key,method='POST')=>fetch(base+route,{
+    method,headers:{'content-type':'application/json',...(key?{'x-class-key':key}:{})},body:JSON.stringify(body)
+  });
+  try{
+    const {classId,managementKey:key,students}=await send('/classes',{today:3,count:1}).then(r=>r.json());
+    const token=students[0].token;
+    const path=`/classes/${classId}`;
+    const assign=today=>send(path+'/today',{today},key,'PATCH');
+    const session=()=>send('/student/session',{token}).then(r=>r.json());
+    const initial=await session();
+    assert.equal(initial.quizLesson,2);
+    assert.equal((await send(path+'/live/start',{lesson:3},key)).status,201);
+    const blocked=await assign(4);
+    assert.equal(blocked.status,409);
+    assert.match((await blocked.json()).error,/수업을 종료/);
+    assert.equal((await session()).today,3);
+    assert.equal((await assign(3)).status,200);
+    assert.equal((await send(path+'/live/end',{},key)).status,200);
+    assert.equal((await assign(4)).status,200);
+    const current=await session();
+    assert.equal(current.quizLesson,3);
+    const submit=lesson=>send('/student/answer',{token,lesson,choiceIndex:0,attemptId:'test_switched_lesson'});
+    assert.equal((await submit(initial.quizLesson)).status,409);
+    assert.equal((await submit()).status,409);
+    const history=async()=> (await fetch(base+path+'/roster?lesson=3',{headers:{'x-class-key':key}}).then(r=>r.json())).students[0].history;
+    assert.deepEqual(await history(),[]);
+    assert.equal((await submit(current.quizLesson)).status,200);
+    assert.deepEqual((await history()).map(attempt=>attempt.lesson),[3]);
+  }finally{
+    await new Promise(resolve=>server.close(resolve));
+    setClassStorePathForTests(null);
+    await rm(folder,{recursive:true,force:true});
+  }
+});
+
 test('실제 학급은 키로 격리되고 학생 링크는 자기 퀴즈 응답만 익명 저장한다', async () => {
   const tempDir=await mkdtemp(path.join(tmpdir(),'choroki-classes-'));
   const storePath=path.join(tempDir,'classes.json');
@@ -315,12 +355,12 @@ test('실제 학급은 키로 격리되고 학생 링크는 자기 퀴즈 응답
       for(const [httpStatus,code]of [[400,'provider_bad_request'],[401,'provider_auth'],[429,'provider_rate_limit'],[503,'provider_unavailable']]){resetRateLimitsForTests();providerStatus=httpStatus;const failed=await post('/api/lesson-draft',{lesson:2,source:aiSource});assert.equal(failed.status,502);assert.equal((await failed.json()).code,code);providerStatus=0;}
     }finally{setLessonDraftFailureObserverForTests(null);globalThis.fetch=aiPreviousFetch;if(aiPreviousKey===undefined)delete process.env.UPSTAGE_API_KEY;else process.env.UPSTAGE_API_KEY=aiPreviousKey;}
 
-    const firstWrong=await post('/api/student/answer',{token:firstCredentials.students[0].token,studentNumber:2,choiceIndex:1,attemptId:'test_attempt_wrong_0001'}).then(r=>r.json());
+    const firstWrong=await post('/api/student/answer',{token:firstCredentials.students[0].token,lesson:session.quizLesson,studentNumber:2,choiceIndex:1,attemptId:'test_attempt_wrong_0001'}).then(r=>r.json());
     assert.equal(firstWrong.correct,false);
     assert.ok(firstWrong.hint);
-    const retrySame=await post('/api/student/answer',{token:firstCredentials.students[0].token,choiceIndex:1,attemptId:'test_attempt_wrong_0001'}).then(r=>r.json());
+    const retrySame=await post('/api/student/answer',{token:firstCredentials.students[0].token,lesson:session.quizLesson,choiceIndex:1,attemptId:'test_attempt_wrong_0001'}).then(r=>r.json());
     assert.equal(retrySame.attemptCount,1);
-    const success=await post('/api/student/answer',{token:firstCredentials.students[0].token,choiceIndex:0,attemptId:'test_attempt_right_0002'}).then(r=>r.json());
+    const success=await post('/api/student/answer',{token:firstCredentials.students[0].token,lesson:session.quizLesson,choiceIndex:0,attemptId:'test_attempt_right_0002'}).then(r=>r.json());
     assert.equal(success.correct,true);
 
     const beforePracticeCount=(await request(`/api/classes/${firstCredentials.classId}/roster?lesson=2`,{headers:{'x-class-key':firstCredentials.managementKey}}).then(r=>r.json())).students[0].attemptCount;
@@ -352,9 +392,9 @@ test('실제 학급은 키로 격리되고 학생 링크는 자기 퀴즈 응답
     assert.equal(personalized.lessons[1].assessment.question,'새 문항 2');
     assert.equal(Object.hasOwn(personalized.lessons[1].assessment,'answer'),false);
     assert.equal(Object.hasOwn(personalized.lessons[1].assessment,'explanation'),false);
-    const customWrong=await post('/api/student/answer',{token:firstCredentials.students[1].token,choiceIndex:0,attemptId:'test_custom_wrong_01'}).then(r=>r.json());
+    const customWrong=await post('/api/student/answer',{token:firstCredentials.students[1].token,lesson:personalized.quizLesson,choiceIndex:0,attemptId:'test_custom_wrong_01'}).then(r=>r.json());
     assert.equal(customWrong.correct,false);
-    const customCorrect=await post('/api/student/answer',{token:firstCredentials.students[1].token,choiceIndex:2,attemptId:'test_custom_right_02'}).then(r=>r.json());
+    const customCorrect=await post('/api/student/answer',{token:firstCredentials.students[1].token,lesson:personalized.quizLesson,choiceIndex:2,attemptId:'test_custom_right_02'}).then(r=>r.json());
     assert.equal(customCorrect.correct,true);
     assert.equal(customCorrect.explanation,'이것은 적용한 해설이에요.');
 
@@ -365,7 +405,7 @@ test('실제 학급은 키로 격리되고 학생 링크는 자기 퀴즈 응답
     assert.deepEqual(appliedRoster.materials[1].assessment,customLessons[1].assessment);
     assert.equal(appliedRoster.materials[1].draftSources[0].id,40);
     assert.equal(appliedRoster.students[1].status,'hint-success');
-    const retry = await post('/api/student/answer',{token:firstCredentials.students[1].token,choiceIndex:1,attemptId:'test_custom_wrong_03'}).then(r=>r.json());
+    const retry = await post('/api/student/answer',{token:firstCredentials.students[1].token,lesson:personalized.quizLesson,choiceIndex:1,attemptId:'test_custom_wrong_03'}).then(r=>r.json());
     assert.equal(retry.correct,false);
     const latestStudent=(await readTeacherRoster()).students[1];
     assert.equal(latestStudent.latest.choiceIndex,1);
