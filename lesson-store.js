@@ -5,8 +5,10 @@ export const subjects = ['국어','수학','사회','과학','영어','도덕','
 export function sourceSubject(text) {
   const label = text.match(/^\s*\[?(?:교과목?|과목)\s*(?:\]\s*[:：]?|[:：])\s*([^\s,·]+)/mu)?.[1];
   if (subjects.includes(label)) return label;
-  if (/수학|분모|분자와 분모|분수의|소수의|약수|배수|덧셈|뺄셈|곱셈|나눗셈|사각형|삼각형|원주율|원의 넓이|비례식|백분율|평행사변형|방정식|정육면체|\d\s*[÷×+−-]\s*\d/u.test(text)) return '수학';
-  if (/국어|중심 문장|중심 생각|주장과 근거|주어와 서술어|비유적 표현|이야기의 인물/u.test(text)) return '국어';
+  const heading=text.trim().split(/[\r\n]+/u)[0].replace(/^\d학년\s*/u,'').trim();
+  if(subjects.includes(heading))return heading;
+  if (/수학|분모|분자와 분모|분수의|통분|약분|최대공약수|최소공배수|소수의|약수|배수|덧셈|뺄셈|곱셈|나눗셈|사각형|삼각형|원주율|원의 넓이|비례식|백분율|평행사변형|방정식|정육면체|\d\s*[÷×+−-]\s*\d/u.test(text)) return '수학';
+  if (/국어|글쓴이|중심 문장|중심 생각|주장과 근거|주어와 서술어|비유적 표현|이야기의 인물/u.test(text)) return '국어';
   if (/사회과|민주주의|지방 자치|삼국 시대|조선 시대|국회|기본권|등고선|방위표/u.test(text)) return '사회';
   if (/과학|생태계|먹이\s*(?:사슬|그물)|생물|광합성|지구의 자전|물의 상태|수증기|증발|전기 회로/u.test(text)) return '과학';
   return '';
@@ -28,7 +30,7 @@ export function prepareMaterial(raw, index) {
   const repair=legacy && (raw.draftSources?.length || (inferred && inferred!=='과학'));
   if(!repair) return {...structuredClone(base),...raw};
   const lesson={...blankLesson(inferred),...structuredClone(raw),subject:inferred,standalone:true};
-  if(!lesson.title||lesson.title===base.title) lesson.title=lessonSource(source).title||'새 수업';
+  if(!lesson.title||lesson.title===base.title||inferred==='수학'&&/^먹이\s*(관계|사슬|그물)/u.test(lesson.title)) lesson.title=lessonSource(source).title||'새 수업';
   for(const field of ['curriculum','examples','activity','firstActivity','goal']){
     if(lesson[field]===base[field])lesson[field]='';
   }

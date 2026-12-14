@@ -331,3 +331,30 @@ test('같은 차시에서 저장 전 두 번 생성해도 직전 초안의 제�
     assert.doesNotMatch(JSON.stringify(ctx.teacherDrafts[2]),/먹이|메뚜기|과학/);
   }
 });
+
+test('직사각형 넓이와 분수 계산은 원문을 바탕으로 수학 목표와 활동을 준비한다',()=>{
+  const area=sourceDraft(areaSource,3);
+  assert.match(area.goal,/직사각형의 넓이/);
+  assert.match(area.firstActivity,/가로와 세로/);
+  assert.match(area.activity,/식/);
+  const fractions=sourceDraft('제목: 분모가 같은 분수의 덧셈\n분모가 같은 분수는 분자끼리 더해요.\n1/5 + 2/5 = 3/5',3);
+  assert.match(fractions.goal,/분수의 덧셈/);
+  assert.match(fractions.activity,/그림과 식/);
+  assert.equal(fractions.keySentence,'분모가 같은 분수는 분자끼리 더해요.');
+  assert.equal(fractions.examples,'1/5 + 2/5 = 3/5');
+  assert.equal(fractions.assessment.options[fractions.assessment.answer],'3/5');
+});
+
+test('수식에서 만든 문항은 정수·소수·분수의 계산 결과를 검증하고 제목에 정답을 드러내지 않는다',()=>{
+  for(const [formula,title,result] of [
+    ['24 ÷ 3 = 8','나눗셈','8'],['0.1 + 0.2 = 0.3','소수의 덧셈','0.3'],
+    ['1/2 × 2/3 = 1/3','분수의 곱셈','1/3'],['15 - 6 = 9','뺄셈','9']
+  ]){
+    const draft=sourceDraft(formula,3);
+    assert.equal(draft.title,title);
+    assert.equal(draft.assessment.options[draft.assessment.answer],result);
+    assert.equal(draft.assessment.question.replace('______',result),formula);
+  }
+  assert.throws(()=>sourceDraft('12 ÷ 0 = 1',2),/0으로/);
+  assert.throws(()=>sourceDraft('2/7 + 3/7 = 5/14',4),/값이 달라요/);
+});

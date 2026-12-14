@@ -13,7 +13,7 @@
 .journal-layout{display:grid;grid-template-columns:minmax(325px,36%) minmax(0,1fr);gap:16px;align-items:start}
 .journal-layout>section{min-width:0;background:white;border:1px solid var(--line);box-shadow:var(--glow);border-radius:18px;padding:16px}
 .journal-calendar header button,.journal dialog header button{width:40px;flex:none;font:400 24px/1 sans-serif}
-.journal-calendar header select{font-weight:750;font-size:17px;color:#173d34;border-color:transparent}
+.journal-calendar header select{width:166px;max-width:calc(100% - 96px);text-align:center;text-overflow:clip;padding-inline:4px;font-weight:750;font-size:17px;color:#173d34;border-color:transparent}
 .journal-week,.journal-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
 .journal-week{margin:14px 0 6px;color:#617571;font-size:13px}
 .journal-days button{border:0;padding:3px 0;border-radius:12px;line-height:1.2;display:grid;justify-items:center;align-content:center;gap:2px;min-height:46px;background:var(--mint);color:#05583e}
@@ -67,3 +67,5 @@
   .journal-results h3{font-size:15px}
   .journal dialog :is(header,footer,article){padding-inline:15px}
 }
+
+@media(max-width:350px){.journal-calendar header{gap:4px}.journal-calendar header select{font-size:15px;max-width:calc(100% - 88px)}}

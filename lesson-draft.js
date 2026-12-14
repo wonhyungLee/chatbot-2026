@@ -47,6 +47,11 @@ const titleLabel=/^\[?(?:(?:차시|수업|학습)\s*)?(?:제목|주제명?|차�
 const isSetup=s=>/^(?:이번\s*시간|오늘은|준비물|학습\s*목표|배움\s*목표)|준비(?:해요|합니다)/u.test(s);
 function topicFromSentence(sentence){
   const text=sentence.replace(/^(?:오늘은|이번 시간에는|우리는)\s+/u,'').replace(/[.!。！]$/u,'').trim();
+  const calculation=text.match(/^(?:예를 들어\s*|예\s*[:：]\s*)?[\d./]+\s*([+×÷−-])\s*[\d./]+\s*=\s*[\d./]+(?:입니다|예요|이에요)?$/u);
+  if(calculation){
+    const operation={'+':'덧셈','×':'곱셈','÷':'나눗셈','-':'뺄셈','−':'뺄셈'}[calculation[1]];
+    return (text.includes('/')?'분수의 ':text.includes('.')?'소수의 ':'')+operation;
+  }
   if(definesFoodWeb(text))return text.match(/먹이\s*그물/u)[0];
   // Keep multi-word concepts intact, e.g. "분모가 다른 분수의 덧셈은 …".
   const topic=text.match(/^(.{2,38}?)(?<!같|많|없|있|하|되|않|작|나누)(?:이란|란|은|는)\s/u)?.[1];
@@ -77,6 +82,75 @@ export function lessonSource(source){
   return {heading,title:heading||topicFromSentence(main),sentences};
 }
 
+// When a worked example is available, use the quantities and operations
+// in the text. Do not supply a calculation rule from a different lesson.
+function mathPlan(sentences){
+  const text=sentences.join(' ');
+  if(/직사각형/u.test(text) && /넓이/u.test(text) && /가로/u.test(text) && /세로/u.test(text) && /곱|×/u.test(text)){
+    return {
+      goal:'가로와 세로의 길이로 직사각형의 넓이를 구할 수 있어요.',
+      firstActivity:'직사각형을 그리고 가로와 세로의 길이를 표시해요.',
+      activity:'넓이를 구하는 식을 쓰고, 두 길이를 곱하는 까닭을 짝에게 설명해요.',
+      supplementProblem:'넓이를 구하려면 어떤 두 길이가 필요할까요?',
+      nextPrompt:'가로와 세로를 바꾸어 계산하면 넓이는 어떻게 될까요?'
+    };
+  }
+  const fractions=/분수|분모|분자끼리/u.test(text);
+  if(fractions && /분모/u.test(text) && /덧셈|더하|더해|더합|\+/u.test(text)){
+    return {
+      goal:'분수의 덧셈에서 분모와 분자를 어떻게 다루는지 설명할 수 있어요.',
+      firstActivity:'더할 두 분수에서 분모를 찾아 표시하고 비교해요.',
+      activity:'두 분수의 합을 그림과 식으로 나타내고 풀이 순서를 짝에게 설명해요.',
+      supplementProblem:'두 분수에서 한 조각의 크기는 같을까요?',
+      nextPrompt:'그림에서 한 조각의 크기와 조각 수는 식의 어디에 보일까요?'
+    };
+  }
+  if(/덧셈|뺄셈|곱셈|나눗셈|\d\s*[+−×÷-]\s*\d/u.test(text)){
+    const operation=text.match(/(?:분수의 |소수의 )?(?:덧셈|뺄셈|곱셈|나눗셈)/u)?.[0];
+    return {
+      goal:operation ? operation+'을 계산하고 풀이 과정을 설명할 수 있어요.' : '식을 계산하고 풀이 과정을 설명할 수 있어요.',
+      firstActivity:'문제에서 주어진 수와 구하려는 값을 찾아 표시해요.',
+      activity:'계산 과정을 한 단계씩 적고 짝과 풀이를 비교해요.',
+      supplementProblem:'무엇을 먼저 계산해야 할까요?',
+      nextPrompt:'구한 값이 맞는지 어떻게 확인할 수 있을까요?'
+    };
+  }
+  return null;
+}
+
+// Recognize a complete, checked equation, never the tail of a longer expression.
+// Only numbers appearing in the material can appear as options.
+function equationDraft(sentences,title,lessonNumber,origin){
+  const term=String.raw`(?:0|[1-9]\d{0,4})(?:\/[1-9]\d{0,4}|\.\d{1,4})?`;
+  const formula=new RegExp(String.raw`^(?:예를 들어\s*|예\s*[:：]\s*)?(${term})\s*([+−×÷-])\s*(${term})\s*=\s*(${term})(?:입니다|예요|이에요)?[.]?$`,'u');
+  const ratio=s=>{
+    const [a,b='1']=s.split('/');
+    if(s.includes('.'))return [BigInt(s.replace('.','')),10n**BigInt(s.split('.')[1].length)];
+    return [BigInt(a),BigInt(b)];
+  };
+  const equal=([a,b],[c,d])=>a*d===b*c;
+  for(const line of sentences){
+    const match=line.match(formula);
+    if(!match)continue;
+    const [,left,op,right,result]=match;
+    const [a,b]=ratio(left), [c,d]=ratio(right);
+    if(op==='÷' && c===0n)throw new Error('0으로 나눌 수 없어요. 식을 확인해 주세요.');
+    const value=op==='×'?[a*c,b*d]:op==='÷'?[a*d,b*c]:[a*d+(op==='+'?c:-c)*b,b*d];
+    if(!equal(value,ratio(result)))throw new Error('등호 양쪽의 값이 달라요. 계산 결과를 확인해 주세요.');
+    if(equal(value,[a,b]) || equal(value,[c,d]) || equal([a,b],[c,d]))continue;
+    const options=[left,right], answer=(line.length+lessonNumber)%3;
+    options.splice(answer,0,result);
+    return {
+      title,origin,keySentence:line,studentLanguage:'왼쪽 식을 계산해서 등호 양쪽의 값이 같은지 확인해 봐.',
+      misconceptions:'식에 주어진 수와 계산한 결과를 헷갈릴 수 있어요.',
+      assessment:{question:left+' '+op+' '+right+' = ______',options,answer,
+        hint:'연산 기호를 확인하고 왼쪽 식부터 계산해 봐요.',explanation:line},
+      sources:[line]
+    };
+  }
+  return null;
+}
+
 // Keep examples verbatim, within the student payload's 350-character limit.
 // A prompt, rejected claim or link is not a worked example.
 export function lessonSequence(sentences,keySentence){
@@ -84,6 +158,8 @@ export function lessonSequence(sentences,keySentence){
   const examples=usable.find(s=>s!==keySentence&&/예를|예시|예컨대|가령|→|=/u.test(s))||
     usable.find(s=>s!==keySentence&&!isSetup(s))||
     usable.find(s=>s===keySentence)||usable[0]||'';
+  const math=mathPlan(usable);
+  if(math)return {examples,...math};
   if(usable.some(definesFoodWeb))return {
     examples,
     firstActivity:'먹이그물을 설명한 문장에서 먹이사슬이 어떻게 이어지는지 찾아 표시해요.',
@@ -109,16 +185,26 @@ export function sourceDraft(source,lessonNumber,settings,legacyOptions={}){
     ? {sentences:source,title:topicFromSentence(source[0]||'')}
     : lessonSource(source);
   const draft=sourceQuizDraft(sentences,lessonNumber,title,options);
+  if(draft.keySentence.includes('=') && draft.assessment.question.endsWith('= ______')){
+    const explanation=sentences.find(s=>s!==draft.keySentence&&s.length<=350&&!/[=?？]|틀린|아니|잘못/u.test(s)&&mathPlan([s]));
+    if(explanation)draft.keySentence=explanation;
+  }
   const sequence=lessonSequence(sentences,draft.keySentence);
+  if(sequence.goal){
+    const instruction=sentences.find(s=>s!==draft.keySentence&&s.length<=350&&mathPlan([s]));
+    if(instruction&&!draft.sources.includes(instruction))draft.sources.push(instruction);
+  }
   if(sequence.examples&&!draft.sources.includes(sequence.examples))draft.sources.push(sequence.examples);
   return {...draft,...sequence};
 }
 
 function sourceQuizDraft(source,lessonNumber,title,{allowSingle=false}={}){
+  const origin='원문 기반 기본 초안 · AI 미사용';
+  const equation=equationDraft(source,title,lessonNumber,origin);
+  if(equation)return equation;
   const sentences=[...new Set(source)]
     .filter(s=>s.length>=8&&s.length<=360);
   if(sentences.length<(allowSingle?1:2))throw new Error('서로 다른 문장 두 개 이상을 붙여 주세요. 문장이 길면 마침표로 나눠 주세요.');
-  const origin='원문 기반 기본 초안 · AI 미사용';
   const arrow=sentences.find(s=>!/않|아니|틀린|잘못/u.test(s)&&/화살표.{0,12}먹히는.{0,10}에서.{0,8}먹는.{0,14}(?:향해요|향한|향합니다|향함|이어져요)/u.test(s));
   const web=sentences.find(definesFoodWeb);
   if(arrow){

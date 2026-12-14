@@ -174,7 +174,7 @@ export function renderJournal(panel,{sources,initial,list,read,reuse}){
       const end=Math.min(visible.length,position+24);
       for(;position<end;position++){
         const row=visible[position];
-        if(row.day!==visible[position-1]?.day)results.append(element('h4',dayLabel(row.day)));
+        if(period.length!==10 && row.day!==visible[position-1]?.day)results.append(element('h4',dayLabel(row.day)));
         const button=element('button',null,'journal-row');
         button.append(element('time',row.time),element('span',row.subject||row.lesson+'차시','journal-tag'),
           element('strong',row.title));
