@@ -93,8 +93,10 @@ test('기존 시연 주소도 나란히 시연을 열고 개인 링크가 있으
   assert.deepEqual(route('?demo=split'),[true,'?demo=split','']);
   assert.deepEqual(route('?demo=stage#token=example'),[false,'?demo=stage','#token=example']);
   assert.deepEqual(route(''),[false,'','']);
+  assert.deepEqual(route('?tour=1'),[false,'?tour=1','']);
+  assert.deepEqual(route('?today=3&demo=split'),[true,'?today=3&demo=split','']);
   const template=readFileSync(new URL('./index.html',import.meta.url),'utf8');
-  assert.doesNotMatch(app+template,/발표 모드|발표 대본|3분 시연 순서|stage-entry|stage\.js/);
+  assert.doesNotMatch(app+template,/발표 모드|발표 대본|3분 시연 순서|3분 체험|visit-link|visit\.(js|css)|stage-entry|stage\.js/);
 });
 
 test('교사 안내는 선택한 학생의 도움과 주의 확인에 반응하고 연습과 본 퀴즈를 구분한다',()=>{

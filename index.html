@@ -16,14 +16,13 @@
   <script src="/green-charts.js" defer></script>
   <link rel="stylesheet" href="/chat-monitor.css" />
   <link rel="stylesheet" href="/student-chat.css" />
-  <link rel="stylesheet" href="/visit.css" />
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar" id="globalTopbar">
       <a class="brand" href="#studentView" aria-label="첫 화면으로 이동"><svg class="brand-leaf" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 33V19m0 7C10 26 7 20 8 11c8 0 12 4 12 14Zm0-5c0-8 5-13 14-13 0 8-5 13-14 13Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>초록이</span></a>
-      <div class="topbar-right"><a class="visit-link" href="/?tour=1" hidden>3분 체험</a><button class="teacher-open" id="openTeacher" type="button" title="선생님 메뉴">선생님</button></div>
+      <div class="topbar-right"><button class="teacher-open" id="openTeacher" type="button" title="선생님 메뉴">선생님</button></div>
     </header>
 
     <main id="studentView" class="student-view">
@@ -65,7 +64,6 @@
         <div class="teacher-logo"><span aria-hidden="true"></span>초록이</div><nav id="teacherMainTabs" class="teacher-main-tabs" aria-label="교사 주요 화면"><button type="button" data-main-panel="classroom" class="active">우리 반</button><button type="button" data-main-panel="planner">수업 계획</button><button type="button" data-main-panel="materials">수업 준비</button><button type="button" data-main-panel="journal">수업 기록</button></nav>
         <div class="teacher-top-actions">
           <span class="teacher-today-chip" id="teacherTodayLabel">오늘 · 3차시</span>
-          <a class="visit-link" href="/?tour=1" hidden>3분 체험</a>
           <button id="backStudent" class="teacher-back" type="button">학생 화면</button>
           <details class="teacher-menu" name="teacher-tools">
             <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 4a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>공유</summary>

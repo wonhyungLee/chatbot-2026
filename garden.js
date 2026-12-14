@@ -59,8 +59,7 @@ export function gardenAccount({scope,today,lesson,token,info},notify){
   const lessonKey=linked?today+'-'+info.quizVersion:localGardenKey(today,lesson);
   const storageKey='choroki-garden-v2-'+scope;
   let storage,confirmed;
-  if(scope==='visitor')confirmed=profileState();
-  else if(linked)confirmed=profileState(info.garden);
+  if(linked)confirmed=profileState(info.garden);
   else{
     try{
       storage=scope==='guest'?localStorage:sessionStorage;
@@ -109,7 +108,7 @@ export function gardenAccount({scope,today,lesson,token,info},notify){
       pending.push(event);
       if(pending.length===1)void flush();
     }else{
-      try{if(scope!=='visitor')storage.setItem(storageKey,JSON.stringify(state));}
+      try{storage.setItem(storageKey,JSON.stringify(state));}
       catch{storage=null;error='이 창에서만 기억할 수 있어.';}
     }
     notify(state,event.action==='earn',error);
