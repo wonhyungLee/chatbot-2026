@@ -104,7 +104,7 @@ export function solarDialogueRequest(turn,question,followUp,drawWeb,model){
     'nextQuestion은 학생이 너에게 보낼 질문 버튼이야. 방금 답에서 한 발 더 나아가고, 인용한 자료에서 답을 직접 찾을 수 있는 질문을 학생 말투로 22자 안에 써. 학생의 경험을 묻지 마. 답할 근거가 없으면 빈 문자열로 둬.',
     turn.sources.some(s=>s.sentence.includes('먹이'))?'화살표가 가리키는 기준은 누가 먹느냐야. 먹히는 생물에서 먹는 생물로 향해. 도망가는 방향이라는 생각은 틀렸어. 틀린 화살표를 재현하지 마. 답과 다음 질문 모두 주어진 화살표만 따라가. 사슬 양 끝을 넘어서는 질문은 피하고, 두 경로를 비교해 봐.':'',
     turn.outsideChain?'질문한 방향의 화살표가 이 자료에는 없어. 이 경우에는 그 생물에서 어느 방향으로 선이 없어 무엇을 알 수 없는지 설명하고, 실제 보이는 연결을 한 가지 짚어 줘. 추측하거나 다른 생물을 덧붙이지 마. 해당 사슬의 id를 인용해.':'',
-    drawWeb?'화면에 메뚜기와 애벌레에서 개구리로 향하는 두 화살표가 따로 보여. 같은 그림을 글로 반복하지 말고 까닭만 설명해.':'',
+    drawWeb?'학생은 답 아래에서 두 화살표가 개구리 하나에 모이는 그림을 봐. 출발점은 각각 메뚜기와 애벌레, 두 화살표의 끝은 같은 개구리야. 학생의 그림이나 카드 수 조건을 반영해 직접 할 동작과 그 까닭을 설명해. 방향을 뒤집어 물으면 어느 쪽이 출발이고 끝인지 바로잡아 줘. 이 그림의 근거가 되는 두 사슬이 나온 자료 id를 포함해.':'',
     turn.guide, followUp
   ].filter(Boolean).join(' ');
   const data={lesson:turn.focus,question,
@@ -134,7 +134,7 @@ export function readDialogue(value,turn,question,allowed,checkReply,lessons){
   if(!checkReply(text,sources,lessons))return null;
   const next=typeof result.nextQuestion==='string'?result.nextQuestion.trim():'';
   const evidence=sources.map(s=>s.sentence).join(' ');
-  const nextQuestion=next && next!==question && next.length<=38 && !excluded.test(next) &&
+  const nextQuestion=next && next!==question && next.length<=26 && !excluded.test(next) &&
     !/정답|문제내|퀴즈|비밀|힌트줘|선생님께|개인정보|적\s*있어|너는|네가|너도|생각해\s*봤/u.test(next) &&
     allowed(next) && /[?？]$/u.test(next) && safeFoodReply(next,evidence) && !unsupportedFoodQuestion(next,evidence)
     ? next : '';

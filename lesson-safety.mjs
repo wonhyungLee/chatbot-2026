@@ -5,6 +5,8 @@ const pattern = source => new RegExp('(?<![가-힣])' + source, 'gu');
 const mention = pattern(name + '(?=$|[^가-힣]|은|는|이|가|도|을|를|에|한테|의|와|과|랑|만|처럼|부터|로|야|나)');
 const arrows = pattern(name + '\\s*([→←])\\s*(?=' + name + ')');
 const fromTo = pattern(name + '(?:에서|한테서)\\s*' + name + '\\s*(?:쪽)?(?:으)?로');
+const pointsAt = pattern(name + '(?:이|가|는|은|에서)[^.!?。→←]{0,14}?' + name +
+  '(?:\\s*(?:와|과|랑|,|하고)\\s*' + name + ')?(?:을|를)\\s*(?:둘\\s*다\\s*|모두\\s*)?가리(?:키|켜)');
 const active = pattern(name + '(?:은|는|이|가|도)\\s*(?:주로\\s*)?' + name +
   '(?:\\s*(?:와|과|랑|,|하고)\\s*' + name + ')?(?:을|를|도)\\s*(?:둘\\s*다\\s*|모두\\s*)?(?:잡아)?먹(?!히|이)');
 const passive = pattern(name + '(?:은|는|이|가|도)\\s*' + name + '(?:에게|한테)\\s*(?:잡아)?먹[히혀혔]');
@@ -25,13 +27,19 @@ function pairs(text) {
     if (correction(text.slice(m.index + m[0].length + m[3].length))) continue;
     edges.add(m[2] === '→' ? m[1]+'→'+m[3] : m[3]+'→'+m[1]);
   }
-  for (const re of [fromTo, passive, objectFirst, foodOf, active, diet]) {
+  for (const re of [fromTo, passive, objectFirst, foodOf, active, diet, pointsAt]) {
     for (const m of text.matchAll(re)) {
       if (correction(text.slice(m.index + m[0].length))) continue;
+      // A clause such as "개구리는 하나지만 두 화살표가 개구리를 가리켜"
+      // switches to the arrows as its subject and does not describe a self-loop.
+      if (re===pointsAt && m[1]===m[2] && m[0].includes('화살표')) continue;
       if (re === active || re === diet) {
         edges.add(m[2]+'→'+m[1]);
         if (m[3]) edges.add(m[3]+'→'+m[1]);
-      } else edges.add(m[1]+'→'+m[2]);
+      } else {
+        edges.add(m[1]+'→'+m[2]);
+        if (re===pointsAt && m[3]) edges.add(m[1]+'→'+m[3]);
+      }
     }
   }
   return edges;

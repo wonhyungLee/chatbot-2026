@@ -96,6 +96,20 @@ test('오개념에 대한 모순된 판정을 떼고 교재에서 답할 수 있
   assert.equal(c.mode,'Solar 답변');assert.equal(c.nextQuestion,'개구리는 누가 먹어?');
 });
 
+test('카드 한 장으로 두 경로를 잇는 질문에 학생의 조건과 그림을 반영하고 거꾸로 가리키는 답은 걸러 낸다',async t=>{
+  const {ask,prompts}=tutor(t);
+  const q='그림 그리는데 개구리 카드는 딱 한 장뿐이야. 두 줄을 어떻게 잇지?';
+  const reply='개구리 카드 한 장을 놓고 메뚜기와 애벌레에서 그 카드로 화살표를 하나씩 그려 봐.';
+  const r=await ask(q,say(reply,'그럼 메뚜기에서 개구리로 가는 화살표는 왜 메뚜기에서 개구리로 갈까?'));
+  assert.equal(r.mode,'Solar 답변');assert.equal(r.answer,reply);assert.equal(r.nextQuestion,'');
+  assert.equal(r.drawWeb,true);assert.match(prompts[0].messages[0].content,/화살표/);
+  const question='개구리가 하나뿐인데 메뚜기랑 애벌레를 둘 다 가리키면 돼?';
+  const wrong=await ask(question,say('개구리가 하나여도 메뚜기랑 애벌레를 둘 다 가리켜도 돼. 화살표는 먹히는 쪽에서 먹는 쪽으로 그리면 돼.'));
+  assert.equal(wrong.reason,'grounding-check');
+  const right=await ask(question,say('메뚜기와 애벌레가 각각 개구리를 가리키게 그려. 개구리가 두 생물을 다 먹거든.'));
+  assert.equal(right.mode,'Solar 답변');assert.equal(right.drawWeb,true);
+});
+
 test('학생 창과 나란히 시연 모두 입력한 말과 교재만 보내며 퀴즈와 실제 학습 질문을 구분한다',async()=>{
   for(const popup of [false,true]){
     const ctx={isDemoStudentWindow:true,isDemoStudentEmbedded:!popup,lessons,studentState:{today:4,last:1},summaryCursor:null,
