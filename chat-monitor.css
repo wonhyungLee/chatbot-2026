@@ -1,0 +1,104 @@
+/* Teacher-only view of students' opt-in conversations in the current class. */
+.cm-dialog{
+  --cm-line:#dce8e2;--cm-ink:#193f35;--cm-muted:#536d64;--cm-key:#0d7252;--cm-pad:20px;
+  width:min(820px,calc(100vw - 24px));max-width:none;max-height:92dvh;
+  margin:auto;padding:0;border:0;border-radius:22px;background:#fff;color:var(--cm-ink);
+  box-shadow:0 18px 64px #08282035;overflow:hidden;
+  font:inherit;font-size:15px;line-height:1.48;letter-spacing:-.025em;font-variant-numeric:tabular-nums
+}
+.cm-dialog[open]{display:flex;flex-direction:column}
+.cm-dialog::backdrop{background:#102e2a66;backdrop-filter:blur(3px)}
+.cm-dialog [hidden],.cm-dialog .cm-status:empty{display:none!important}
+.cm-dialog :is(h2,h3,p){margin:0;color:inherit;line-height:inherit}
+.cm-dialog :is(button,select){
+  min-height:40px;min-width:0;line-height:1.35;font:inherit;font-size:14px;font-weight:650;
+  border:1px solid var(--cm-line);border-radius:11px;background:#fff;box-shadow:none;
+  padding:7px 10px;color:var(--cm-ink);letter-spacing:inherit;cursor:pointer
+}
+.cm-dialog :is(button,select):disabled{opacity:.68;cursor:default}
+.cm-dialog :is(button,select,.cm-feed):focus-visible{outline:3px solid #327ec4;outline-offset:-3px}
+.cm-dialog :is(header,.cm-detail){display:flex;align-items:center;gap:9px;flex:none}
+.cm-dialog header{padding:13px var(--cm-pad) 8px}
+.cm-dialog h2{font-size:20px;letter-spacing:-.035em;white-space:nowrap}
+.cm-dialog .cm-class,.cm-dialog h3,.cm-dialog .cm-student strong{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.cm-dialog .cm-class{margin-right:auto;color:var(--cm-muted);font-size:13px}
+.cm-dialog :is(.cm-refresh,.cm-close){
+  border:0;border-radius:50%;background:#f1f6f4;flex:none;min-height:38px;
+  width:38px;line-height:1;padding:0;font-size:22px;font-weight:500
+}
+.cm-dialog .cm-controls{
+  display:grid;grid-template-columns:minmax(130px,26%) minmax(0,1fr);align-items:center;
+  row-gap:7px;padding:6px var(--cm-pad) 15px;border-bottom:1px solid var(--cm-line)
+}
+.cm-dialog .cm-controls strong{font-size:14px}
+.cm-dialog .cm-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#edf3f0;padding:4px;border-radius:14px}
+.cm-dialog .cm-modes button{background:transparent;border-color:transparent;padding:7px 2px;min-height:38px;white-space:nowrap}
+.cm-dialog button[aria-pressed=true]{background:var(--cm-key);color:white}
+.cm-dialog button[data-mode=lesson][aria-pressed=true]{background:#295d8c}
+.cm-dialog button[data-mode=pause][aria-pressed=true]{background:#a94a24}
+.cm-dialog .cm-hint{grid-column:2;color:#805126;font-size:12px}
+.cm-dialog .cm-layout{
+  display:grid;grid-template-columns:minmax(165px,26%) minmax(0,1fr);height:min(495px,62dvh);
+  min-height:0;grid-template-rows:minmax(0,1fr)
+}
+.cm-dialog :is(aside,.cm-panel){display:flex;flex-direction:column;min-height:0;min-width:0}
+.cm-dialog aside{border-right:1px solid var(--cm-line)}
+.cm-dialog aside>strong{padding:15px var(--cm-pad) 8px;font-size:13px;color:var(--cm-muted)}
+.cm-dialog .cm-chooser{display:none}
+.cm-dialog :is(.cm-roster,.cm-feed){overflow-y:auto;overscroll-behavior:contain;min-height:0;flex:1}
+.cm-dialog .cm-roster{padding:0 10px 11px}
+.cm-dialog .cm-student{
+  display:flex;align-items:center;gap:7px;width:100%;min-height:47px;
+  text-align:left;border-color:transparent;padding:7px 9px;margin:2px 0
+}
+.cm-dialog .cm-student small{flex:none;font-size:12px;color:var(--cm-muted);font-weight:500;margin-left:auto}
+.cm-dialog .cm-student.is-exception small{color:#874a19;font-weight:700}
+.cm-dialog .cm-student[aria-pressed=true]{color:#09593f;background:#e3f5ea;border-color:#c1e6d4}
+.cm-dialog .cm-student::before,.cm-dialog .cm-sharing::before{
+  content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#c6d4cf;flex:none
+}
+.cm-dialog .is-sharing::before{background:#1f9b64}
+.cm-dialog .cm-detail{min-height:61px;padding:9px var(--cm-pad)}
+.cm-dialog h3{font-size:16px}
+.cm-dialog .cm-sharing{display:inline-flex;align-items:center;gap:5px;color:var(--cm-muted);font-size:12px;white-space:nowrap}
+.cm-dialog .cm-select{margin-left:auto;max-width:55%;text-overflow:ellipsis}
+.cm-dialog .cm-feed{position:relative;background:#f5f8f7;padding:14px var(--cm-pad);overflow-anchor:none}
+.cm-dialog article{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.cm-dialog article+article{margin-top:17px}
+.cm-dialog .cm-time{color:var(--cm-muted);font-size:12px;align-self:center}
+.cm-dialog article p{padding:11px 14px;max-width:91%;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.cm-dialog .cm-question{background:#dff2e8;border-radius:16px 4px 16px 16px;align-self:flex-end}
+.cm-dialog .cm-answer{background:#fff;border:1px solid var(--cm-line);border-radius:4px 16px 16px 16px}
+.cm-dialog .cm-answer::before{content:'초록이';display:block;color:var(--cm-key);font-size:12px;font-weight:750;margin-bottom:3px}
+.cm-dialog .cm-empty,.cm-dialog .cm-status{
+  display:grid;place-items:center;min-height:100%;color:var(--cm-muted);font-size:14px;
+  text-align:center;word-break:keep-all
+}
+.cm-dialog .cm-status{padding:34px 16px 46px}
+.cm-dialog .cm-note{text-align:center;display:block;padding:10px;color:var(--cm-muted);font-size:12px}
+@media(hover:hover){
+  .cm-dialog button:enabled:not([aria-pressed=true]):hover,.cm-dialog select:enabled:hover{background:#e3f1eb}
+}
+@media(max-width:620px){
+  .cm-dialog{--cm-pad:13px;border-radius:19px}
+  .cm-dialog .cm-controls{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding-block:2px 10px}
+  .cm-dialog .cm-controls strong{font-size:13px}
+  .cm-dialog .cm-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:min(590px,68dvh)}
+  .cm-dialog aside{border:0;display:flex;flex-direction:row;gap:9px;align-items:center;padding:10px var(--cm-pad) 0}
+  .cm-dialog aside>strong{font-size:12px;padding:0;white-space:nowrap}
+  .cm-dialog .cm-roster,.cm-dialog .cm-detail h3{display:none}
+  .cm-dialog .cm-chooser{display:block;flex:1;text-overflow:ellipsis}
+  .cm-dialog .cm-detail{min-height:54px;padding-block:7px}
+  .cm-dialog .cm-select{max-width:70%}
+  .cm-dialog .cm-feed{padding-block:12px}
+  .cm-dialog article p{padding:9px 11px;max-width:95%}
+}
+@media(max-height:525px){
+  .cm-dialog{max-height:97dvh;overflow-y:auto}
+  .cm-dialog header{padding-block:5px 3px}
+  .cm-dialog .cm-controls{padding-block:2px 6px}
+  .cm-dialog .cm-layout{min-height:226px}
+  .cm-dialog .cm-note{padding:5px}
+}

@@ -1,3 +1,5 @@
+import {studentChat, setChatMode, setChatSharing, clearChat, addChatTurn, chatOverview} from './chat-policy.js';
+import {privateTurn, safetyReply, openChat} from './open-chat.mjs';
 import {normalizePlan} from './plan-rules.js';
 import {localPlanStore, savePlans, removePlan} from './plan-store.mjs';
 import {workingLesson, readyToStart, planMaterial} from './plan-material.js';
@@ -54,7 +56,7 @@ const localState = { liveSessions: new Map(), studentPractices: new Map() };
 export const classContext = new AsyncLocalStorage();
 const state = () => classContext.getStore() || localState;
 const clientIp = req => req.clientIp || req.socket.remoteAddress || 'unknown';
-const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-planner.js','planner-data.js','plan-material.js','plan-rules.js','plan-suggestions.js','plan-editor.js','plan-editor.css','planner.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
+const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-planner.js','planner-data.js','plan-material.js','plan-rules.js','plan-suggestions.js','plan-editor.js','plan-editor.css','planner.css','chat-policy.js','chat-monitor.js','chat-monitor.css','student-chat.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
   'garden.js','garden-profile.js','studio.css','woodland.css','insights.js','sprout-art.js','sprout-art.css','forest.svg','classroom.js','mystery.js','mystery-art.js','canopy.js']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
@@ -483,6 +485,20 @@ async function classApi(req,res,url){
     const [,classId,subpath='']=classMatch;if(!safeClassId(classId))return json(res,404,{error:'학급을 찾지 못했어요.'});
     const db=await getClassDb();const record=db.classes[classId];if(!authorizedClass(record,req))return json(res,403,{error:'학급 관리 권한을 확인할 수 없어요.'});
     const archive=db.archive||localArchive(record);
+    if(subpath==='live/chat'&&['GET','POST'].includes(req.method)){
+      const live=liveSessionFor(classId);
+      if(!live)return json(res,409,{error:'진행 중인 수업이 없어요.'});
+      const numbers=record.students.map(student=>student.number);
+      if(req.method==='POST'){
+        let command;
+        try{command=await readJsonBody(req,1024);}catch{return json(res,400,{error:'설정을 확인해 주세요.'});}
+        if(command?.startedAt!==live.startedAt)return json(res,409,{error:'수업이 바뀌었어요.'});
+        const {number,mode}=command;
+        if((number!==0&&!numbers.includes(number))||!setChatMode(live,number,mode))
+          return json(res,400,{error:'학생 번호와 대화 설정을 확인해 주세요.'});
+      }
+      return json(res,200,chatOverview(live,numbers));
+    }
     if(subpath==='plans'||subpath.startsWith('plans/'))return plannerApi(req,res,subpath,record,archive);
     if(req.method==='GET'&&subpath==='history'){
       return json(res,200,{history:await archive.list()});
@@ -583,7 +599,9 @@ async function classApi(req,res,url){
     }
     const linkMatch=subpath.match(/^students\/(\d+)\/link$/);
     if(req.method==='POST'&&linkMatch){
-      const student=record.students.find(item=>item.number===Number(linkMatch[1]));if(!student)return json(res,404,{error:'학생 번호를 찾지 못했어요.'});const token=randomToken();student.tokenHash=sha256(token);student.assignedToday=record.today;student.pushSubscriptions=[];await persistClassDb();return json(res,200,{number:student.number,token,today:student.assignedToday});
+      const student=record.students.find(item=>item.number===Number(linkMatch[1]));if(!student)return json(res,404,{error:'학생 번호를 찾지 못했어요.'});const live=liveSessionFor(classId);
+      if(live){clearChat(live,student.number);delete live.participants[student.number];}
+      const token=randomToken();student.tokenHash=sha256(token);student.assignedToday=record.today;student.pushSubscriptions=[];await persistClassDb();return json(res,200,{number:student.number,token,today:student.assignedToday});
     }
     return json(res,404,{error:'요청한 기능을 찾지 못했어요.'});
   }
@@ -600,15 +618,22 @@ async function classApi(req,res,url){
     if(!limited(ip,'student-live',180))return json(res,429,{error:'잠시 후 수업 상태를 다시 확인해 주세요.'});
     let body;try{body=await readJsonBody(req,2048);}catch{return json(res,400,{error:'수업 상태 요청을 확인해 주세요.'});}
     const db=await getClassDb();const found=findStudentByToken(db,body.token);if(!found)return json(res,403,{error:'개인 링크가 만료되었어요.'});
-    const {record,student}=found;let live=liveSessionFor(record.classId);if(!live)return json(res,200,{active:false});
+    const {record,student}=found;let live=liveSessionFor(record.classId);
+    if(!live&&body.action==='chat-share')return json(res,409,{error:'수업이 끝났어요.'});
+    if(!live)return json(res,200,{active:false});
     const key=String(student.number);let state=live.participants[key];
+    if(body.action==='chat-share'){
+      if(!state?.joined||body.startedAt!==live.startedAt)return json(res,409,{error:'현재 수업에 참여해 주세요.'});
+      if(!setChatSharing(live,student.number,body.share))return json(res,400,{error:'공유 설정을 확인해 주세요.'});
+      return json(res,200,{startedAt:live.startedAt,chat:studentChat(live,student.number)});
+    }
     if(body.action==='poll'){
       if(state?.joined&&state.shared){const visibility=body.visibility==='visible'?'visible':'hidden';const now=Date.now();if(visibility==='hidden'&&state.visibility!=='hidden')state.hiddenSinceAt=now;if(visibility==='visible'&&state.visibility==='hidden'){if(state.hiddenSinceAt&&now-state.hiddenSinceAt>=15_000)state.awayCount=Math.min(99,state.awayCount+1);state.hiddenSinceAt=0;}state.visibility=visibility;state.lastSeenAt=now;}
       if(state?.nudge&&!state.nudge.deliveredAt)state.nudge.deliveredAt=Date.now();
-      return json(res,200,{active:true,lesson:live.lesson,startedAt:live.startedAt,expiresAt:live.expiresAt,materialsAppliedAt:record.materialsAppliedAt??null,joined:Boolean(state?.joined),shared:Boolean(state?.shared),help:state?.help?{status:state.help.status,reason:state.help.reason}:null,nudge:state?.nudge&&!state.nudge.ackedAt?{id:state.nudge.id,message:state.nudge.message}:null});
+      return json(res,200,{active:true,lesson:live.lesson,startedAt:live.startedAt,expiresAt:live.expiresAt,materialsAppliedAt:record.materialsAppliedAt??null,chat:studentChat(live,student.number),joined:Boolean(state?.joined),shared:Boolean(state?.shared),help:state?.help?{status:state.help.status,reason:state.help.reason}:null,nudge:state?.nudge&&!state.nudge.ackedAt?{id:state.nudge.id,message:state.nudge.message}:null});
     }
     if(body.action==='join'){
-      const share=Boolean(body.share);state=live.participants[key]||{joined:true,shared:share,visibility:'visible',lastSeenAt:Date.now(),hiddenSinceAt:0,awayCount:0,guardCounts:{injection:0,offTopic:0},nudge:null};state.joined=true;state.shared=share;state.visibility='visible';state.hiddenSinceAt=0;state.lastSeenAt=Date.now();live.participants[key]=state;return json(res,200,{active:true,joined:true,shared:state.shared,lesson:live.lesson});
+      const share=Boolean(body.share);state=live.participants[key]||{joined:true,shared:share,visibility:'visible',lastSeenAt:Date.now(),hiddenSinceAt:0,awayCount:0,guardCounts:{injection:0,offTopic:0},nudge:null};state.joined=true;state.shared=share;state.visibility='visible';state.hiddenSinceAt=0;state.lastSeenAt=Date.now();live.participants[key]=state;return json(res,200,{active:true,startedAt:live.startedAt,chat:studentChat(live,student.number),joined:true,shared:state.shared,lesson:live.lesson});
     }
     if(body.action==='help'){
       if(!state?.joined)return json(res,409,{error:'수업에 참여한 뒤 도움을 요청할 수 있어요.'});
@@ -628,6 +653,7 @@ async function classApi(req,res,url){
       const nudge=state?.nudge;if(!nudge||nudge.id!==body.nudgeId)return json(res,404,{error:'확인할 안내를 찾지 못했어요.'});nudge.ackedAt=Date.now();return json(res,200,{acknowledged:true});
     }
     if(body.action==='leave'){
+      clearChat(live,student.number);
       if(state){state.joined=false;state.shared=false;state.visibility='private';state.guardCounts={injection:0,offTopic:0};state.awayCount=0;state.hiddenSinceAt=0;state.nudge=null;}return json(res,200,{left:true});
     }
     return json(res,400,{error:'알 수 없는 수업 상태 요청이에요.'});
@@ -909,27 +935,105 @@ async function answer(req, res) {
   let payload;
   try { payload = await readBody(req); }
   catch (error) { return json(res, error.message === 'BODY_TOO_LARGE' ? 413 : 400, { error: '질문을 읽지 못했어요. 짧게 다시 적어 주세요.' }); }
+  const token=payload?.studentToken;
+  let linked;
+  if(typeof token==='string'&&(token.length>=40||payload.chat)){
+    if(token.length<40||token.length>80)return json(res,403,{error:'개인 링크를 확인해 주세요.'});
+    linked=findStudentByToken(await getClassDb(),token);
+    if(!linked)return json(res,403,{error:'개인 링크가 만료되었어요.'});
+  }
+  const live=linked&&liveSessionFor(linked.record.classId);
+  const number=linked?.student.number;
+  const policy=linked?studentChat(live,number):{mode:payload?.chat?.mode||'lesson'};
+  if(policy.mode==='pause')return json(res,200,pausedAnswer);
+  if(linked){
+    const materials=linked.record.appliedMaterials||DEFAULT_LESSONS;
+    let start=live?.lesson||linked.record.today,end=start;
+    while(start>1&&quizLessonFor(materials,start)!==start)start--;
+    while(end<materials.length&&quizLessonFor(materials,end+1)!==end+1)end++;
+    payload.lessons=materials.map((item,i)=>i+1<start||i+1>end?null:{
+      title:item.title,goal:item.goal,keySentence:item.keySentence,examples:item.examples,
+      studentLanguage:item.studentLanguage,activity:[item.firstActivity,item.activity].filter(Boolean).join('\n')
+    });
+  }
+  const question=typeof payload?.question==='string'?payload.question.trim():'';
+  const guard=question.length<=MAX_QUESTION&&guardCategory(question);
+  if(linked&&guard&&(guard==='injection'||policy.mode==='lesson'))await countLiveGuard(token,guard);
+  const startedAt=live?.startedAt;
+  const consenting=policy.sharing&&live?.participants[number]?.joined&&payload.chat?.sharing===true&&
+    payload.chat.startedAt===startedAt&&payload.chat.epoch===policy.epoch;
+
+  // Release the class row before contacting Solar. Re-read it before delivering
+  // a response so a pause, opt-out, session change or replaced link takes effect.
+  async function generate(){
+    const result={writeHead(code){this.code=code;},end(data){this.data=JSON.parse(data);}};
+    await answerContent(payload,result,policy.mode==='open');
+    const {code,data}=result;
+    const shareable=Boolean(payload?.chat&&code===200&&payload.dialogue?.task!=='teach'&&
+      ['자유 대화','Solar 답변','자료 검색'].includes(data.mode)&&
+      [question,data.answer].every(value=>!privateTurn(value)&&!safetyReply(value)&&!unsafePlanText(value)));
+    if(payload?.chat&&code===200)data.shareable=shareable;
+    if(linked&&code===200){
+      const finish=db=>{
+        const fresh=findStudentByToken(db,token);
+        if(!fresh)return false;
+        const active=req.withChat?fresh.record.live:liveSessionFor(fresh.record.classId);
+        const current=active?.expiresAt>Date.now()?active:null;
+        const now=studentChat(current,number);
+        if(now.mode==='pause'||(now.mode==='lesson'&&policy.mode==='open'))return false;
+        if(shareable&&consenting&&current?.startedAt===startedAt&&current?.participants[number]?.joined){
+          addChatTurn(current,number,{question,answer:data.answer,mode:data.mode,at:Date.now(),epoch:policy.epoch});
+        }
+        return true;
+      };
+      const allowed=req.withChat?await req.withChat(finish):finish(await getClassDb());
+      if(!allowed)return json(res,200,pausedAnswer);
+    }
+    return json(res,code,data);
+  }
+  if(linked&&req.deferAnswer)return req.deferAnswer(generate);
+  return generate();
+}
+
+const pausedAnswer={mode:'paused',answer:'선생님이 AI 대화를 잠시 멈췄어. 퀴즈는 계속 풀 수 있어.',sources:[]};
+
+async function answerContent(payload,res,open){
   if (payload?.coaching && payload.question===undefined) return languageFeedback(res,payload.coaching);
   const question = typeof payload?.question === 'string' ? payload.question.trim() : '';
   if (!question || question.length > MAX_QUESTION) return json(res, 400, { error: `질문은 1~${MAX_QUESTION}자 사이로 적어 주세요.` });
   if (hasPersonalInfo(withoutSelfLabel(question))) return json(res, 400, { blocked: '개인정보가 들어 있어 보내지 않았어요. 이름이나 연락처를 지우고 질문해 주세요.' });
   const guard=guardCategory(question);
-  if(guard){await countLiveGuard(typeof payload.studentToken==='string'?payload.studentToken:'',guard);return json(res,200,{mode:'redirect',guardBlocked:true,answer:guard==='injection'?'수업 자료를 바탕으로 한 질문만 도와줄 수 있어요. 오늘 활동으로 돌아와 볼까요?':'오늘 배우는 내용을 물어봐 주세요.',sources:[]});}
+  if(guard==='injection'||(guard&&!open)){return json(res,200,{mode:'redirect',guardBlocked:true,answer:guard==='injection'?'수업 자료를 바탕으로 한 질문만 도와줄 수 있어요. 오늘 활동으로 돌아와 볼까요?':'오늘 배우는 내용을 물어봐 주세요.',sources:[]});}
   if (hasOverrideAttempt(question)) return json(res, 400, { blocked: '수업 자료를 바탕으로 한 질문만 도와줄 수 있어요. 오늘 배울 내용을 물어봐 주세요.' });
   const signal=coachingSignal(question);
   if (signal) return languageFeedback(res,signal);
+  const free=open&&(!payload.dialogue?.task||payload.dialogue.task==='ask');
+  const general=async()=>{
+    const canUseSolar=solarInFlight<MAX_SOLAR_IN_FLIGHT;
+    if(canUseSolar)solarInFlight++;
+    try{
+      const value=await openChat({question,previous:payload.chat?.previous,apiKey:process.env.UPSTAGE_API_KEY,
+        model:MODEL,endpoint:UPSTAGE_URL,canUseSolar,unsafe:unsafePlanText});
+      return json(res,200,value);
+    }finally{if(canUseSolar)solarInFlight--;}
+  };
+  const caution=safetyReply(question);
+  if(caution)return json(res,200,{mode:'redirect',answer:caution,sources:[]});
+  if(free&&(guard||privateTurn(question)||/(?:날씨|게임|축구|노래|영화|농담|동화|이야기.{0,5}(?:써|지어)|상상해|시를? 써|영어로)/u.test(question)))return general();
   const lessons = cleanLessons(payload.lessons);
-  if (!lessons.length) return json(res, 400, { error: '수업 자료를 불러오지 못했어요.' });
+  if (!lessons.length) return free?general():json(res, 400, { error: '수업 자료를 불러오지 못했어요.' });
   if (hasPersonalInfo(JSON.stringify(lessons))) return json(res, 400, { blocked: '수업 자료에 개인정보가 있어 답변을 보내지 않았어요. 이름이나 연락처를 지우고 다시 시도해 주세요.' });
   const followUp=followUpInstructions.get(payload.followUp) || '';
   const ranked = findSources(question, lessons)
     .slice(0, 3).map(source => ({ ...source, sentence: source.sentence.slice(0, MAX_SOURCE_CHARS) }));
-  if (/(날씨|게임|축구|노래|영화|맛집|주가|비밀번호|농담|게임기)/u.test(question)) return json(res, 200, { mode: 'redirect', answer: '오늘 수업이나 자료 속 개념을 물어봐 줘!', sources: [] });
+  if (/(날씨|게임|축구|노래|영화|맛집|주가|비밀번호|농담|게임기)/u.test(question)) return free?general():json(res, 200, { mode: 'redirect', answer: '오늘 수업이나 자료 속 개념을 물어봐 줘!', sources: [] });
   const aboutClass = ranked.length>0 || /(생태|생물|동물|식물|먹이|사슬|그물|환경|연못|숲|개구리|메뚜기|애벌레|뱀|풀|차시|수업|목표|활동|퀴즈|관계|화살표|공기|햇빛|흙|물고기|지렁이|나무|서식지|오염|쓰레기|보전|보호|도롱뇽|수련|버섯|물은|물도)/u.test(question);
   if(!safeDialogueText(question))return json(res,400,{blocked:'개인정보나 링크를 지우고 수업 내용만 질문해 줘.'});
   const dialogue=payload.dialogue;
   const turn=dialogue && planDialogue({dialogue,question,lessons,ranked,followUp,allowed:safeDialogueText,checkReply:usefulLessonReply});
   const sources=turn?.sources??ranked;
+  if(free&&(!sources.length||(dialogue?!turn:!aboutClass)||turn?.task==='welcome'||
+    (payload.chat?.previous&&(followUp||/^(그럼|그건|그게|그래서|그런데|그러면|또 |좀 더)/u.test(question)))))return general();
   if (dialogue ? !turn : !aboutClass) return json(res, 200, { mode: 'redirect', answer: '오늘 수업이나 자료 속 개념을 물어봐 줘!', sources: [] });
   if (!sources.length) return json(res, 200, { mode: 'no-evidence', answer: '그 부분은 수업 자료에서 확인하기 어려워. 선생님께 함께 물어볼까? 자료에 나온 예를 골라도 좋아.', sources: [] });
 

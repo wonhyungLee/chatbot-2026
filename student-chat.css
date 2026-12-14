@@ -1,0 +1,36 @@
+.student-chat-controls{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;width:min(100%,760px);
+  margin:4px auto 0;flex:none;min-height:25px;color:#316444;font-size:13px;font-weight:750
+}
+#studentChatMode{display:inline-flex;align-items:center;gap:6px}
+#studentChatMode::before{content:"";width:8px;height:8px;background:#57a14e;border-radius:50%}
+.student-chat-controls[data-mode="lesson"] #studentChatMode{color:#245e86}
+.student-chat-controls[data-mode="lesson"] #studentChatMode::before{background:#3f86bc}
+.student-chat-controls[data-mode="pause"] #studentChatMode{color:#97521a}
+.student-chat-controls[data-mode="pause"] #studentChatMode::before{background:#db8436}
+#chatShare,.chat-monitor-open,#chatShareDialog button{
+  background:white;border:1px solid #c4d7cb;color:#275839;border-radius:10px;min-height:34px;
+  padding:5px 11px;font:inherit;font-weight:750;white-space:nowrap;cursor:pointer
+}
+#chatShare[hidden]{display:none}
+#chatShare{display:flex;align-items:center;gap:7px;font-size:12px;border-radius:20px}
+#chatShare::after{content:"";width:24px;height:14px;background:radial-gradient(circle at 7px 50%,white 4px,transparent 5px),#899e92;border-radius:12px}
+#chatShare[aria-pressed="true"]::after{background:radial-gradient(circle at 17px 50%,white 4px,transparent 5px),#24734b}
+#chatShare[aria-pressed="true"]{background:#e0f5dc;border-color:#77ac80}
+#chatShareDialog{width:min(354px,90vw);padding:24px;border-radius:22px;border:none;color:#264b36;box-shadow:0 12px 60px #183c3530}
+#chatShareDialog::backdrop{background:#10291f66}
+#chatShareDialog h2{margin:0;font-size:20px}
+#chatShareDialog p{font-size:16px;line-height:1.65;word-break:keep-all}
+#chatShareDialog form>div{display:flex;gap:8px;justify-content:flex-end}
+#chatShareDialog button{padding:10px 17px}
+#chatShareDialog button:last-child{background:#22623e;color:white}
+.classroom-live-bar .chat-monitor-open{background:#eaf4ef;border-color:#9dbbab;font-size:14px;padding:5px 10px;flex:none}
+.classroom-live-bar .chat-monitor-open:hover,#chatShare:hover{border-color:#3a7552}
+#chatScreen:has(#studentChatControls[data-mode=pause]) #questionForm {opacity:.7;pointer-events:none}
+#chatScreen:has(#studentChatControls[data-mode=pause]) #drawQuestion{display:none}
+@media(max-width:520px){
+  #studentChatControls{margin:2px auto 0;font-size:12px}
+  #chatShare{font-size:12px;min-height:32px;padding:5px 8px}
+  .classroom-live-bar:has(.chat-monitor-open) .live-start-copy{display:none}
+  .classroom-live-bar .chat-monitor-open{flex:auto}
+}

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { ipAddress, waitUntil } from '@vercel/functions';
-import { classContext, guardCategory, handleRequest } from '../server.mjs';
+import { classContext, handleRequest } from '../server.mjs';
 import { getOrCreateVapid, withClassTransaction } from '../postgres.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -15,7 +15,7 @@ function classScope(path, method, body) {
   }
   // Ordinary chat should never hold a database lock while waiting for Solar.
   if (path === '/api/answer' && typeof body?.studentToken === 'string' &&
-      typeof body.question === 'string' && body.question.length <= 280 && guardCategory(body.question.trim())) {
+      body.studentToken.length >= 40 && body.studentToken.length <= 80) {
     return { tokenHash: hash(body.studentToken) };
   }
   return null;
@@ -95,7 +95,8 @@ export default async function router(req, res) {
       end(data) { this.data = data; }
     };
     let proposal;
-    request.deferPlan=work=>{proposal=work;};
+    request.deferPlan=request.deferAnswer=work=>{proposal=work;};
+    request.withChat=work=>withClassTransaction(scope,db=>work(db));
     const afterCommit = await withClassTransaction(scope, db => runWithClass(db, request, reply));
     afterCommit();
     if(proposal)await proposal();

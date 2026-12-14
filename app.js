@@ -1,3 +1,5 @@
+import {studentChat,setChatMode,chatOverview,setChatSharing,clearChat,addChatTurn} from './chat-policy.js';
+import {openChatMonitor} from './chat-monitor.js';
 import {renderPlanner} from './lesson-planner.js';
 import {demoPlanner,classPlanner} from './planner-data.js';
 import {workingLesson,planMaterial,sequenceLabel} from './plan-material.js';
@@ -121,6 +123,9 @@ let questionInFlight = false;
 let questionController = null;
 let lastTopic = '';
 let previousExplanation=null;
+let previousFree='';
+let chatState={mode:'open',sharing:false,epoch:0,startedAt:null,joined:false};
+let livePollVersion=0;
 let previousCoaching = false;
 const solarExample='개구리가 메뚜기와 애벌레를 둘 다 먹으면 왜 먹이사슬 한 줄로는 부족해? 화살표로 보여 줘.';
 const studentState = { today: 3, last: 1, quizPassed: false, joined: false, reflection: '', helpNote: '' };
@@ -629,6 +634,7 @@ function conversationSuggestions(dialogue,data,related,followUp){
 }
 
 function startQuiz(prompt = '') {
+  previousFree='';
   if(linkedAnswerInFlight)return;
   retireQuiz();
   previousExplanation=null;
@@ -869,6 +875,7 @@ function followUpIntent(text){
   return '';
 }
 function resetTopic(){
+  previousFree='';
   retireQuiz();leaveMystery();mysteryCursor=0;resetQuestionDraft();
   lastTopic='';
   previousExplanation=null;
@@ -876,13 +883,22 @@ function resetTopic(){
   questionController?.abort();
   questionController=null;
   questionInFlight=false;
-  document.querySelector('.send-button').disabled=false;
+  document.querySelector('.send-button').disabled=chatState.mode==='pause';
   const example=document.querySelector('#askSolarExample');
   if(example)example.disabled=false;
   document.querySelector('.question-pending')?.remove();
 }
-async function askMaterial(question,followUp,signal,coaching,dialogue) {
+async function askMaterial(question,followUp,signal,coaching,dialogue,chat) {
   const payload=coaching ? {coaching} : {question,followUp,dialogue,lessons:lessonPayload()};
+  if(!isDemoStudentWindow&&linkedSessionToken){
+    payload.studentToken=linkedSessionToken;
+    delete payload.lessons; // use only the teacher's current, server-side material
+  }
+  if(chat){
+    const {mode,startedAt,sharing,epoch}=chat;
+    payload.chat={mode,startedAt,sharing,epoch};
+    if(mode==='open'&&dialogue?.task==='ask'&&previousFree)payload.chat.previous=previousFree;
+  }
   const response = await fetch('/api/answer', { method: 'POST', headers: { 'content-type': 'application/json' }, signal, body: JSON.stringify(payload) });
   const data = await response.json();
   if (!response.ok) {
@@ -1075,15 +1091,16 @@ function reflect(turn,studentTurn,solar,status){
 async function onQuestion(question,buttonIntent='') {
   const trimmed = question.trim(); if (!trimmed) return;
   if (questionInFlight) return;
+  if(chatState.mode==='pause'&&!['quiz','activity'].includes(buttonIntent)){
+    showToast('AI는 잠시 쉬는 중이야. 퀴즈는 풀 수 있어.');return;
+  }
   if(questionDraft&&chatInput.value===questionDraft)resetQuestionDraft();
   if (hasPersonalInfo(withoutSelfLabel(trimmed))) { markChatInteracted();addMessage('보내지 않았어. 이름·연락처를 지워 줘.', 'bot'); return; }
   if (trimmed.length > 280) { addMessage('질문을 조금 짧게 줄여서 보내 줘. 280자 안에서 도와줄게!', 'bot'); return; }
   const coaching=coachingSignal(trimmed,lastTopic,previousCoaching);
   if(coaching && coaching.topic!=='quiz' && isCustomLesson(lessons[studentState.today-1],studentState.today))coaching.topic='lesson';
-  // A student sharing a difficulty never needs to wait for a network check.
-  // For coaching, only the predefined codes go to the server. Keep the
-  // original live guard for instructions and for ordinary classroom questions.
-  if(linkedSessionToken && (!coaching || containsUnsafeLessonInstruction(trimmed))){
+  // Ordinary questions are checked once by /answer. Coaching sends codes only.
+  if(linkedSessionToken && !coaching && containsUnsafeLessonInstruction(trimmed)){
     try{
       const guard=await privateGuardCheck(trimmed);
       if(guard.blocked){
@@ -1109,7 +1126,7 @@ async function onQuestion(question,buttonIntent='') {
   if(localIntent)leaveMystery();
   if (localIntent === 'quiz') { startQuiz(trimmed); return; }
   if (localIntent === 'activity') { launchActivity(trimmed); return; }
-  if (!coaching && isClearlyOffTopic(trimmed)) {
+  if (!coaching && chatState.mode==='lesson' && isClearlyOffTopic(trimmed)) {
     addMessage(trimmed, 'user');
     addMessage('오늘 수업에 대해 물어봐 줘.', 'bot', { mode: '수업 주제로 안내' });
     setMode('수업 주제로 안내'); return;
@@ -1136,13 +1153,33 @@ async function onQuestion(question,buttonIntent='') {
   const sendButton = document.querySelector('.send-button'); sendButton.disabled = true;
   const studentTurn=coaching?null:addMessage(trimmed, 'user');
   setSuggestions([]);
-  const typing = addMessage(coaching?'생각 중…':playing?'단서 확인 중…':'자료 확인 중…', 'bot', { sproutMood: 'thinking' });
+  const typing = addMessage(coaching||(!playing&&chatState.mode==='open')?'생각 중…':playing?'단서 확인 중…':'자료 확인 중…', 'bot', { sproutMood: 'thinking' });
   typing.parentElement.classList.add('question-pending');
   try {
-    const data = await askMaterial(trimmed,followUp,controller.signal,coaching,dialogue);
+    const sent=chatState;
+    const data = await askMaterial(trimmed,followUp,controller.signal,coaching,dialogue,sent);
     if(questionController!==controller || !typing.isConnected)return;
     typing.parentElement.remove();
+    previousFree='';
+    const contextChanged=sent.epoch!==chatState.epoch||sent.startedAt!==chatState.startedAt;
+    if(data.mode==='paused'){
+      if(linkedSessionToken)pollLinkedLive();
+      addMessage(data.answer,'bot');setSuggestions([{label:'퀴즈',intent:'quiz'}]);return;
+    }
+    if(isDemoStudentWindow&&data.shareable&&sent.sharing&&chatState.sharing&&sent.epoch===chatState.epoch&&sent.startedAt===chatState.startedAt)
+      sendDemoChatTurn(sent,trimmed,data);
     if(coaching)return showCoaching(coaching,data);
+    if(['자유 대화','대화 안내'].includes(data.mode)||(data.mode==='redirect'&&sent.mode==='open')){
+      leaveMystery();previousExplanation=null;lastTopic='';
+      const free=data.mode==='자유 대화';
+      const label=free?'자유 대화':'대화 안내';
+      setMode(label);
+      const bubble=addMessage(data.answer,'bot',{mode:label,sproutMood:free?'happy':'comfort'});
+      if(free){if(!contextChanged)previousFree=data.answer;bubble.classList.add('solar-reply');reportDemoActivity('solar');}
+      setSuggestions([...(free?[{label:'더 쉽게',question:'더 쉽게 알려 줘'},{label:'예를 들어 줘',question:'예를 들어 줘'}]:[]),
+        {label:'퀴즈',intent:'quiz'},{label:'오늘 목표',intent:'goal'}]);
+      scrollChatToLatest();return;
+    }
     const mode=data.mode;
     const generated=mode==='Solar 답변';
     const labels={'auth':'자료 검색 · Solar 인증 확인 필요','provider-limit':'자료 검색 · Solar 한도 확인 필요','truncated':'자료 검색 · 답변 길이 제한','solar-error':'자료 검색 · Solar 연결 지연 또는 실패','grounding-check':'자료 검색 · 원문으로 확인','not-configured':'자료 검색 · Solar 미설정','concurrency-limit':'자료 검색 · 질문이 몰렸어요'};
@@ -1172,7 +1209,7 @@ async function onQuestion(question,buttonIntent='') {
       bubble.classList.add('solar-reply');
       if(data.continued)bubble.querySelector('.message-meta').textContent='Solar 답변 · 이어서';
     }
-    previousExplanation=sources.length?{answer:generated?answer:sources[0].sentence.slice(0,165),
+    previousExplanation=!contextChanged&&sources.length?{answer:generated?answer:sources[0].sentence.slice(0,165),
       lessons:[...new Set(sources.map(s=>s.lessonIndex))].slice(0,2),next:data.nextQuestion||''}:null;
     lastTopic=previousExplanation?.answer||'';
     const hasWeb=sources.some(({sentence})=>/메뚜기\s*→\s*개구리/u.test(sentence) && /애벌레\s*→\s*개구리/u.test(sentence));
@@ -1197,6 +1234,7 @@ async function onQuestion(question,buttonIntent='') {
   } catch(error) {
     if(questionController!==controller || !typing.isConnected)return;
     typing.parentElement.remove();
+    if(error.status===403){addMessage('개인 링크를 다시 확인해 줘.','bot');return;}
     if(coaching)return showCoaching(coaching);
     if(teaching && error.status!==400)return reflect(teaching,studentTurn,null,'수업 단서 · 연결 확인 필요');
     if(playing && error.status!==400)return finishGuess(playing,guess,null,'수업 단서 · 연결 확인 필요');
@@ -1222,7 +1260,7 @@ async function onQuestion(question,buttonIntent='') {
     if(questionController===controller){
       questionController=null;
       questionInFlight=false;
-      sendButton.disabled=false;
+      sendButton.disabled=chatState.mode==='pause';
       if(example)example.disabled=false;
     }
   }
@@ -1597,7 +1635,7 @@ async function loadLinkedStudent(token){
     if(Array.isArray(info.lessons)&&info.lessons.length===5)lessons=info.lessons.map((lesson,index)=>({...structuredClone(DEFAULT_LESSONS[index]),...lesson,assessment:{...DEFAULT_LESSONS[index].assessment,...lesson.assessment,answer:-1,explanation:''}}));
     else { lessons=structuredClone(DEFAULT_LESSONS);lessons[info.quizLesson-1].assessment={...lessons[info.quizLesson-1].assessment,...info.quiz,answer:-1,explanation:''}; }
     studentState.today=info.today;studentState.last=info.today<=2?0:info.today-2;studentState.quizPassed=false;studentState.joined=false;studentState.reflection='';studentState.helpNote='';
-    document.body.classList.add('linked-student-mode');document.querySelector('#privateLinkStatus').classList.remove('hidden');document.querySelector('#privateLinkStatus').textContent='개인 학습 링크 · 퀴즈 응답만 선생님에게 전달돼요.';
+    document.body.classList.add('linked-student-mode');document.querySelector('#privateLinkStatus').classList.remove('hidden');document.querySelector('#privateLinkStatus').textContent='개인 학습 링크 · 퀴즈 응답은 선생님께 보여요.';
     renderStudent();enterChat();setLinkedStatus('개인 링크 · 아직 퀴즈 응답은 보내지 않았어요.');await refreshPushState();startLinkedLivePolling();
   }catch(error){document.querySelector('#startScreen').classList.remove('hidden');document.querySelector('#chatScreen').classList.add('hidden');document.querySelector('.app-shell').classList.remove('chat-active');showToast(error.message);}
 }
@@ -1614,17 +1652,76 @@ function appServerKeyBytes(value){const padding='='.repeat((4-value.length%4)%4)
 async function refreshPushState(){const button=document.querySelector('#enableLiveNotification');if(!linkedSessionToken){pushState='idle';localPushSubscriptionExists=false;button.textContent='개인 링크에서 알림 켜기';return;}if(!linkedContextPersisted){pushState='unsupported';localPushSubscriptionExists=false;button.textContent='기기 저장 미지원 · 탭 열어두기';return;}if(!window.isSecureContext||!('Notification'in window)||!('serviceWorker'in navigator)||!('PushManager'in window)){pushState='unsupported';localPushSubscriptionExists=false;button.textContent='푸시 미지원 · 탭 열어두기';return;}if('Notification'in window&&Notification.permission==='denied'){pushState='denied';button.textContent='권한 거절 · 탭 알림 사용';return;}try{serviceWorkerRegistration ||= await navigator.serviceWorker.ready;const subscription=await serviceWorkerRegistration.pushManager.getSubscription();if(!subscription){localPushSubscriptionExists=false;pushState='idle';button.textContent='수업 알림 켜기';return;}localPushSubscriptionExists=true;const result=await pushApi('status',{endpoint:subscription.endpoint});pushState=result.subscribed?'enabled':'idle';if(!result.subscribed)localPushSubscriptionExists=false;button.textContent=result.subscribed?'수업 알림 끄기':'수업 알림 켜기';}catch{pushState='error';button.textContent='푸시 연결 실패 · 다시 설정';}}
 function pushFallbackMessage(){if(pushState==='enabled')return '수업 알림 켜짐 · 탭이 닫혀도 알림을 받을 수 있어요.';if(pushState==='denied')return '브라우저 권한이 거절됐어요 · 이 탭을 열어 두면 수업 배너를 볼 수 있어요.';if(pushState==='unsupported')return '이 브라우저나 접속 환경은 푸시를 지원하지 않아요 · 탭을 열어 두세요.';if(pushState==='error')return '푸시 연결에 실패했어요 · 이 탭의 수업 배너는 계속 확인할 수 있어요.';return '탭을 닫으면 수업 알림을 받을 수 없어요. 원하면 알림을 켜 주세요.';}
 async function showLiveNotification(lesson){try{const options={body:`${lesson}차시 수업에 초록이와 함께해요.`,tag:`choroki-class-start-${currentLinkedLiveId}`,renotify:false,silent:true,data:{type:'class-start',lesson,startedAt:Number(currentLinkedLiveId)}};if(!serviceWorkerRegistration&&'serviceWorker'in navigator)serviceWorkerRegistration=await navigator.serviceWorker.ready;if(serviceWorkerRegistration?.showNotification)await serviceWorkerRegistration.showNotification('수업이 시작됐어요',options);else if('Notification'in window&&Notification.permission==='granted')new Notification('수업이 시작됐어요',options);}catch{}}
+const shareButton=document.querySelector('#chatShare');
+const shareDialog=document.querySelector('#chatShareDialog');
+let shareSession=null;
+function applyStudentChat(policy,startedAt,joined){
+  const before=chatState;
+  const mode=policy?.mode||'open';
+  chatState={mode,sharing:Boolean(joined&&policy?.sharing),epoch:policy?.epoch||0,startedAt:startedAt||null,joined:Boolean(joined)};
+  if(before.startedAt!==chatState.startedAt||before.epoch!==chatState.epoch||mode!==before.mode){
+    previousFree='';previousExplanation=null;
+    if(shareDialog.open)shareDialog.close('cancel');
+  }
+  const controls=document.querySelector('#studentChatControls');
+  controls.dataset.mode=mode;
+  document.querySelector('#studentChatMode').textContent={open:'자유 대화',lesson:'수업 집중',pause:'AI 멈춤'}[mode];
+  shareButton.hidden=!chatState.joined;
+  shareButton.setAttribute('aria-pressed',String(chatState.sharing));
+  shareButton.textContent=chatState.sharing?'선생님과 공유 중 · 끄기':'선생님과 대화 공유';
+  if(before.mode===mode)return;
+  const paused=mode==='pause';
+  const input=document.querySelector('#studentQuestion');
+  if(questionInFlight){
+    questionController?.abort();questionController=null;questionInFlight=false;
+    document.querySelector('.question-pending')?.remove();
+  }
+  input.disabled=paused;
+  input.placeholder=paused?'퀴즈는 계속 풀 수 있어':mode==='lesson'?'수업에서 궁금한 걸 물어봐':'궁금한 걸 물어봐';
+  for(const el of document.querySelectorAll('.send-button,#drawQuestion,#askSolarExample'))el.disabled=paused;
+  if(paused||before.mode==='pause'){
+    if(paused)leaveMystery();
+    setSuggestions(paused?[{label:'퀴즈',intent:'quiz'},{label:'활동',intent:'activity'}]:initialSuggestions());
+  }
+}
+async function changeChatShare(share){
+  const {startedAt,joined}=chatState;
+  if(!joined||!startedAt)return;
+  if(isDemoStudentWindow){
+    if(!sendDemoChatShare(share))showToast('시연 연결을 확인해 주세요.');
+    return;
+  }
+  shareButton.disabled=true;
+  try{
+    const data=await linkedLiveRequest('chat-share',{startedAt,share});
+    if(data.startedAt===chatState.startedAt&&chatState.joined){
+      livePollVersion++;applyStudentChat(data.chat,data.startedAt,true);
+    }
+  }catch(error){showToast(error.message);pollLinkedLive();}
+  finally{shareButton.disabled=false;}
+}
+shareButton.addEventListener('click',()=>{
+  if(chatState.sharing)return changeChatShare(false);
+  shareSession=chatState.startedAt;shareDialog.returnValue='cancel';shareDialog.showModal();
+});
+shareDialog.addEventListener('close',()=>{
+  if(shareDialog.returnValue==='yes'&&shareSession===chatState.startedAt)changeChatShare(true);
+});
 async function privateGuardCheck(question){return linkedLiveRequest('guard',{question});}
 async function linkedLiveRequest(action,extra={}){if(!linkedSessionToken)throw new Error('개인 링크가 연결되지 않았어요.');const response=await fetch('/api/student/live',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:linkedSessionToken,action,...extra})});const data=await response.json();if(!response.ok)throw new Error(data.error||'수업 상태를 확인하지 못했어요.');return data;}
 function setLiveInvite(active,lesson){const banner=document.querySelector('#liveInviteBanner');if(!banner)return;if(isDemoStudentWindow&&chatOpen){banner.classList.add('hidden');return;}banner.classList.toggle('hidden',!active);if(!active)return;if(isDemoStudentWindow){document.querySelector('#liveInviteTitle').textContent='수업이 시작됐어요';document.querySelector('#liveInviteText').textContent=`${sequenceLabel(lessons[lesson-1],lesson-1)} 시연 수업 · 선생님과 이 창에서만 주고받아요.`;document.querySelector('.share-status-choice').classList.add('hidden');document.querySelector('#joinLiveClass').classList.add('hidden');document.querySelector('#enableLiveNotification').classList.add('hidden');document.querySelector('#demoOpenChatFromBanner').classList.remove('hidden');return;}document.querySelector('#liveInviteTitle').textContent=liveJoined?'수업에 함께하고 있어요':'수업이 시작됐어요';document.querySelector('#liveInviteText').textContent=`${sequenceLabel(lessons[lesson-1],lesson-1)} 수업 · 참여와 화면 상태 공유는 선택이에요. ${pushFallbackMessage()}`;document.querySelector('#joinLiveClass').textContent=liveJoined?'나가기':'참여하기';document.querySelector('#shareLiveStatus').checked=liveShareStatus;document.querySelector('#demoOpenChatFromBanner').classList.add('hidden');document.querySelector('.share-status-choice').classList.remove('hidden');document.querySelector('#joinLiveClass').classList.remove('hidden');document.querySelector('#enableLiveNotification').classList.remove('hidden');}
-  async function pollLinkedLive(){if(!linkedSessionToken)return;try{const data=await linkedLiveRequest('poll',{visibility:document.visibilityState==='visible'?'visible':'hidden'});if(!data.active){const hadSession=Boolean(currentLinkedLiveId);currentLinkedLiveId=null;liveJoined=false;liveShareStatus=false;linkedHelpState=null;setLiveInvite(false);updateStudentHelpPanel();document.querySelector('#teacherNudgeBanner').classList.add('hidden');if(hadSession)setLinkedStatus('수업이 끝났어요. 초록이 대화와 퀴즈는 계속 이용할 수 있어요.');return;}if(data.lesson!==linkedSessionInfo?.today || (data.materialsAppliedAt??null)!==(linkedSessionInfo?.materialsAppliedAt??null)){
+  async function pollLinkedLive(){if(!linkedSessionToken)return;const version=++livePollVersion;
+    try{const data=await linkedLiveRequest('poll',{visibility:document.visibilityState==='visible'?'visible':'hidden'});
+    if(version!==livePollVersion)return;
+    if(!data.active){applyStudentChat(null,null,false);const hadSession=Boolean(currentLinkedLiveId);currentLinkedLiveId=null;liveJoined=false;liveShareStatus=false;linkedHelpState=null;setLiveInvite(false);updateStudentHelpPanel();document.querySelector('#teacherNudgeBanner').classList.add('hidden');if(hadSession)setLinkedStatus('수업이 끝났어요. 초록이 대화와 퀴즈는 계속 이용할 수 있어요.');return;}if(data.lesson!==linkedSessionInfo?.today || (data.materialsAppliedAt??null)!==(linkedSessionInfo?.materialsAppliedAt??null)){
       stopLinkedLivePolling();
       await loadLinkedStudent(linkedSessionToken);
       return;
     }
+    applyStudentChat(data.chat,data.startedAt,data.joined);
     const id=String(data.startedAt);if(currentLinkedLiveId!==id){currentLinkedLiveId=id;liveJoined=Boolean(data.joined);liveShareStatus=Boolean(data.shared);setLiveInvite(true,data.lesson);if(notificationOptIn&&pushState!=='enabled'&&!localPushSubscriptionExists&&'Notification'in window&&Notification.permission==='granted'&&lastNotificationSession!==id){lastNotificationSession=id;await showLiveNotification(data.lesson);}}else{liveJoined=Boolean(data.joined);liveShareStatus=Boolean(data.shared);setLiveInvite(true,data.lesson);}linkedHelpState=data.help||null;updateStudentHelpPanel();if(data.nudge&&data.nudge.id!==lastStudentNudgeId){lastStudentNudgeId=data.nudge.id;showTeacherNudge(data.nudge);}if(liveJoined)setLinkedStatus(liveShareStatus?'수업 참여 중 · 화면 상태와 주제 밖 안내 횟수 공유 중':'수업 참여 중 · 상태는 공유하지 않아요.');}catch{setLinkedStatus('실시간 연결을 확인할 수 없어요. 수업 대화와 퀴즈는 계속 이용할 수 있어요.',true);}}
 function startLinkedLivePolling(){stopLinkedLivePolling();if(!linkedSessionToken)return;pollLinkedLive();livePollTimer=setInterval(pollLinkedLive,12_000);}
-function stopLinkedLivePolling(){if(livePollTimer){clearInterval(livePollTimer);livePollTimer=null;}}
+function stopLinkedLivePolling(){livePollVersion++;if(livePollTimer){clearInterval(livePollTimer);livePollTimer=null;}}
 function updateStudentHelpPanel(){
   const panel=document.querySelector('#studentHelpPanel');if(!panel)return;
   const active=isDemoStudentWindow?demoStudentActive:Boolean(linkedSessionToken&&liveJoined&&currentLinkedLiveId);
@@ -1643,7 +1740,9 @@ async function requestStudentHelp(reason){
   try{const result=await linkedLiveRequest('help',{reason});linkedHelpState=result.help||null;updateStudentHelpPanel();}
   catch(error){setLinkedStatus(error.message,true);}
 }
-async function joinLiveClass(){try{if(liveJoined){await linkedLiveRequest('leave');liveJoined=false;liveShareStatus=false;linkedHelpState=null;updateStudentHelpPanel();setLiveInvite(true,studentState.today);setLinkedStatus('수업 참여를 마쳤어요. 초록이는 계속 이용할 수 있어요.');return;}const result=await linkedLiveRequest('join',{share:document.querySelector('#shareLiveStatus').checked});liveJoined=true;liveShareStatus=result.shared;setLiveInvite(true,studentState.today);document.querySelector('#liveInviteText').textContent='초록이에게 지난 내용이나 오늘 목표를 물어볼 수 있어요.';setLinkedStatus(liveShareStatus?'수업 참여 중 · 이 화면 상태 공유 켜짐':'수업 참여 중 · 상태 공유 꺼짐');if(!chatOpen)enterChat();updateStudentHelpPanel();}catch(error){setLinkedStatus(error.message,true);}}
+async function joinLiveClass(){try{if(liveJoined){await linkedLiveRequest('leave');livePollVersion++;
+    applyStudentChat({...chatState,sharing:false},chatState.startedAt,false);liveJoined=false;liveShareStatus=false;linkedHelpState=null;updateStudentHelpPanel();setLiveInvite(true,studentState.today);setLinkedStatus('수업 참여를 마쳤어요. 초록이는 계속 이용할 수 있어요.');return;}const result=await linkedLiveRequest('join',{share:document.querySelector('#shareLiveStatus').checked});if(!result.active)return pollLinkedLive();livePollVersion++;
+    applyStudentChat(result.chat,result.startedAt,true);liveJoined=true;liveShareStatus=result.shared;setLiveInvite(true,studentState.today);document.querySelector('#liveInviteText').textContent='초록이에게 지난 내용이나 오늘 목표를 물어볼 수 있어요.';setLinkedStatus(liveShareStatus?'수업 참여 중 · 이 화면 상태 공유 켜짐':'수업 참여 중 · 상태 공유 꺼짐');if(!chatOpen)enterChat();updateStudentHelpPanel();}catch(error){setLinkedStatus(error.message,true);}}
 async function toggleLinkedLiveShare(){if(!linkedSessionToken||!liveJoined)return;const shared=document.querySelector('#shareLiveStatus').checked;try{await linkedLiveRequest('share',{shared});liveShareStatus=shared;setLinkedStatus(shared?'수업 참여 중 · 이 화면 상태 공유 켜짐':'수업 참여 중 · 상태 공유 꺼짐');}catch(error){document.querySelector('#shareLiveStatus').checked=!shared;setLinkedStatus(error.message,true);}}
 function showTeacherNudge(nudge){const banner=document.querySelector('#teacherNudgeBanner');banner.dataset.nudgeId=nudge.id;banner.classList.add('hidden');showNudgeInChat(nudge.message,{demo:false,nudgeId:nudge.id});}
 async function acknowledgeTeacherNudge(){const banner=document.querySelector('#teacherNudgeBanner');const nudgeId=banner.dataset.nudgeId;if(!nudgeId)return false;try{await linkedLiveRequest('ack',{nudgeId});setLinkedStatus('선생님 안내를 확인했어요. 초록이와 다시 함께해요!');return true;}catch(error){setLinkedStatus(error.message,true);return false;}}
@@ -1696,8 +1795,110 @@ function setSplitDemoMode(enabled){
 function demoPresentationIsConnected(number){const connections=demoPresentationConnected[number]||{};const now=Date.now();return Object.values(connections).some(client=>now-(typeof client==='number'?client:client.at)<7_000);}
 function demoNudgeHasLivePeer(number){return demoPresentationIsConnected(number);}
 function demoPresentationClientFor(number){const connections=demoPresentationConnected[number]||{};const fresh=Object.entries(connections).filter(([,client])=>Date.now()-(typeof client==='number'?client:client.at)<7_000);const split=Boolean(document.querySelector('.classroom-screen')?.classList.contains('is-split-demo'));return (fresh.find(([,client])=>Boolean(client.embedded)===split)||fresh.at(-1))?.[0]||null;}
-function sendDemoToStudent(number,type,extra={}){if(!demoPresentationChannel||!demoPresentationSessionId)return;demoPresentationChannel.postMessage({type,target:Number(number),sessionId:demoPresentationSessionId,...(type==='session-state'&&demoLayer?{planned:demoLayer.material}:{}),...extra});}
-function clearEmbeddedStudentConnections(){for(const [number,clients]of Object.entries(demoPresentationConnected)){for(const [clientId,client]of Object.entries(clients))if(client&&typeof client==='object'&&client.embedded)delete clients[clientId];if(!Object.keys(clients).length)delete demoPresentationConnected[number];}}
+function sendDemoToStudent(number,type,extra={}){
+  if(!demoPresentationChannel||!demoPresentationSessionId)return;
+  const message={type,target:Number(number),sessionId:demoPresentationSessionId,...extra};
+  if(type==='session-state'&&demoLayer)message.planned=demoLayer.material;
+  if(type==='session-state'||type==='demo-chat-policy'){
+    message.startedAt=demoChat.startedAt;
+    message.chat=studentChat(demoChat,Number(number));
+    // Consent belongs to the one window that gave it, even with two windows for the same pupil.
+    if(!demoPresentationConnected[number]?.[message.targetClientId]?.sharing)message.chat.sharing=false;
+  }
+  demoPresentationChannel.postMessage(message);
+}
+
+// Keep question text outside the persisted presentation snapshot and the shared channel.
+let demoChat={startedAt:Date.now()};
+const demoChatPopups=new Map();
+let demoStudentPolicy=null;
+let demoStudentOptIn=false;
+
+function readDemoChat(){
+  return demoLiveActive?chatOverview(demoChat,Object.keys(demoLiveStudents).map(Number)):chatOverview(null,[]);
+}
+function publishDemoChat(number){
+  for(const targetClientId of Object.keys(demoPresentationConnected[number]||{})){
+    sendDemoToStudent(number,'demo-chat-policy',{targetClientId});
+  }
+}
+function revokeDemoChat(number,client){
+  client.sharing=false;
+  clearChat(demoChat,Number(number));
+  publishDemoChat(number);
+}
+function updateDemoChat(number,mode,startedAt){
+  if(!demoLiveActive||demoChat.startedAt!==startedAt)throw new Error('시연 수업이 바뀌었어요.');
+  if((number!==0&&!demoLiveStudents[number])||!setChatMode(demoChat,number,mode))throw new Error('대화 설정을 확인해 주세요.');
+  if(number===0)Object.keys(demoPresentationConnected).forEach(publishDemoChat);
+  else publishDemoChat(number);
+  return readDemoChat();
+}
+function receiveDemoChat(event){
+  const message=event.data;
+  if(event.origin!==location.origin||!event.source||!demoLiveActive||!message||
+     !['demo-chat-share','demo-chat-turn'].includes(message.type)||
+     message.sessionId!==demoPresentationSessionId||message.startedAt!==demoChat.startedAt)return;
+  const {studentNumber:number,clientId}=message;
+  const clients=demoPresentationConnected[number],client=clients?.[clientId];
+  if(!Number.isInteger(number)||!demoLiveStudents[number]||!client?.at||Date.now()-client.at>=7000)return;
+  const source=client.embedded?document.querySelector('#demoSplitStudentFrame')?.contentWindow:demoChatPopups.get(number);
+  if(source!==event.source)return;
+  const current=studentChat(demoChat,number);
+  if(message.type==='demo-chat-share'){
+    if(message.share===false&&client.sharing){
+      setChatSharing(demoChat,number,false);
+      client.sharing=false;
+    }else if(message.share===true&&message.epoch===current.epoch&&demoPresentationClientFor(number)===clientId){
+      if(current.sharing&&!client.sharing)clearChat(demoChat,number);
+      for(const peer of Object.values(clients))if(peer.sharing)peer.sharing=false;
+      setChatSharing(demoChat,number,true);
+      client.sharing=true;
+    }
+    publishDemoChat(number);
+    return;
+  }
+  if(!client.sharing||message.shareable!==true||demoPresentationClientFor(number)!==clientId)return;
+  addChatTurn(demoChat,number,{question:message.question,answer:message.answer,mode:message.mode,epoch:message.epoch,at:Date.now()});
+}
+function postDemoChat(payload){
+  if(!isDemoStudentWindow||!demoStudentActive||!demoStudentClientId||!demoStudentPolicy)return false;
+  const teacher=isDemoStudentEmbedded?window.parent:window.opener;
+  if(!teacher||teacher===window||teacher.closed||location.origin==='null')return false;
+  teacher.postMessage({...payload,sessionId:demoStudentSessionId,studentNumber:demoStudentNumber,clientId:demoStudentClientId,
+    startedAt:demoStudentPolicy.startedAt,epoch:demoStudentPolicy.epoch},location.origin);
+  return true;
+}
+function sendDemoChatShare(share){
+  if(typeof share!=='boolean')return false;
+  if(!share)demoStudentOptIn=false;
+  if(!postDemoChat({type:'demo-chat-share',share}))return false;
+  demoStudentOptIn=share;
+  return true;
+}
+function sendDemoChatTurn(chat,question,data){
+  if(!demoStudentOptIn||!chat?.sharing||!demoStudentPolicy?.sharing||data?.shareable!==true||
+     chat.startedAt!==demoStudentPolicy.startedAt||chat.epoch!==demoStudentPolicy.epoch||
+     chat.mode!==demoStudentPolicy.mode||chat.mode==='pause')return false;
+  return postDemoChat({type:'demo-chat-turn',question,answer:data.answer,mode:data.mode,shareable:true});
+}
+function applyDemoStudentPolicy(message){
+  if(!demoStudentActive||demoStudentPolicy?.startedAt!==message.startedAt||(demoStudentPolicy?.sharing&&!message.chat?.sharing)){
+    demoStudentOptIn=false;
+  }
+  demoStudentPolicy=demoStudentActive?{...message.chat,startedAt:message.startedAt}:null;
+  applyStudentChat(demoStudentPolicy,demoStudentPolicy?.startedAt??null,demoStudentActive);
+}
+function clearEmbeddedStudentConnections(){
+  for(const [number,clients]of Object.entries(demoPresentationConnected)){
+    for(const [clientId,client]of Object.entries(clients)){
+      if(!client?.embedded)continue;
+      if(client.sharing)revokeDemoChat(number,client);
+      delete clients[clientId];
+    }
+    if(!Object.keys(clients).length)delete demoPresentationConnected[number];
+  }
+}
 function hasEmbeddedStudent(number){
   return Object.values(demoPresentationConnected[number]||{}).some(c=>c.embedded && Date.now()-c.at<7000);
 }
@@ -1779,7 +1980,8 @@ function receiveDemoPresentationMessage(event){
     if(!clientId)return;
     const clients=demoPresentationConnected[number]||={};
     const known=clients[clientId] && Date.now()-clients[clientId].at<7000;
-    clients[clientId]={at:Date.now(),embedded:Boolean(message.embedded)};
+    if(!known&&clients[clientId]?.sharing)revokeDemoChat(number,clients[clientId]);
+    clients[clientId]={at:Date.now(),embedded:Boolean(message.embedded),sharing:known&&clients[clientId].sharing===true};
     if(message.type==='student-heartbeat'&&known)return;
     if(demoLiveActive){
       const state=demoLiveStudents[number]||={state:'viewing'};
@@ -1810,6 +2012,8 @@ function receiveDemoPresentationMessage(event){
     renderClassroomList?.();return;
   }
   if(message.type==='student-closed'){
+    const client=demoPresentationConnected[number]?.[message.clientId];
+    if(client?.sharing)revokeDemoChat(number,client);
     if(demoPresentationConnected[number])delete demoPresentationConnected[number][String(message.clientId)];
     if(number===demoPresentationSelectedStudent)refreshDemoStudentControls();renderClassroomList?.();return;
   }
@@ -1847,6 +2051,7 @@ function receiveDemoPresentationMessage(event){
   }
 }
 function ensureDemoPresentation(){
+  window.addEventListener('message',receiveDemoChat);
   if(!demoPresentationRestored){
     demoPresentationRestored=true;
     const stored=safeParse(sessionStorage.getItem(DEMO_PRESENTATION_KEY),null);
@@ -1856,12 +2061,28 @@ function ensureDemoPresentation(){
     else demoPresentationSessionId=newDemoSessionId();
   }
   if(!demoPresentationChannel&&'BroadcastChannel'in window){demoPresentationChannel=new BroadcastChannel(demoChannelName(demoPresentationSessionId));demoPresentationChannel.addEventListener('message',receiveDemoPresentationMessage);}
-  if(!demoPresentationHeartbeat){demoPresentationHeartbeat=setInterval(()=>{let changed=false;for(const [number,clients]of Object.entries(demoPresentationConnected)){for(const [clientId,client]of Object.entries(clients)){if(Date.now()-(typeof client==='number'?client:client.at)>7_000){delete clients[clientId];changed=true;}}if(!Object.keys(clients).length)delete demoPresentationConnected[number];}if(changed){refreshDemoStudentControls();renderClassroomList?.();}},2_500);}
+  if(!demoPresentationHeartbeat)demoPresentationHeartbeat=setInterval(()=>{
+    let changed=false;
+    for(const [number,clients]of Object.entries(demoPresentationConnected)){
+      for(const [clientId,client]of Object.entries(clients)){
+        if(Date.now()-(typeof client==='number'?client:client.at)<=7_000)continue;
+        if(client?.sharing)revokeDemoChat(number,client);
+        delete clients[clientId];
+        changed=true;
+      }
+      if(!Object.keys(clients).length)delete demoPresentationConnected[number];
+    }
+    if(changed){refreshDemoStudentControls();renderClassroomList?.();}
+  },2_500);
   saveDemoPresentationState();
 }
 function endDemoPresentation(){
   if(demoPresentationChannel&&demoPresentationSessionId)demoPresentationChannel.postMessage({type:'session-end',sessionId:demoPresentationSessionId});
   demoLiveActive=false;demoLiveStudents={};classroomLiveFilter='all';
+  demoChat={startedAt:Math.max(Date.now(),demoChat.startedAt+1)};
+  for(const clients of Object.values(demoPresentationConnected)){
+    for(const client of Object.values(clients))if(client.sharing)client.sharing=false;
+  }
   try{sessionStorage.removeItem(DEMO_PRESENTATION_KEY);}catch{}
   if(demoLayer){
     studentState.today=demoLayer.previous;demoLayer=null;
@@ -1877,10 +2098,11 @@ function endDemoPresentation(){
 function startDemoPresentation(){
   if(demoLiveActive)return;
   ensureDemoPresentation();demoLiveActive=true;
+  demoChat={startedAt:Math.max(Date.now(),demoChat.startedAt+1)};
   archiveOnDevice('demo',demoMaterials()[studentState.today-1],studentState.today);
   demoLiveStudents={1:{state:'away',seconds:25},2:{state:'viewing'},3:{state:'checking'},4:{state:'not-joined'},5:{state:'viewing',offTopic:1},6:{state:'unknown'}};
   classroomLiveFilter='all';
-  demoPresentationChannel?.postMessage({type:'session-start',sessionId:demoPresentationSessionId,lesson:studentState.today,planned:demoLayer?.material});
+  demoPresentationChannel?.postMessage({type:'session-start',sessionId:demoPresentationSessionId,lesson:studentState.today,planned:demoLayer?.material,startedAt:demoChat.startedAt,chat:studentChat(demoChat,0)});
   for(const number of Object.keys(demoPresentationConnected))if(demoPresentationIsConnected(Number(number))){
     const state=demoLiveStudents[number];state.state='viewing';sendDemoToStudent(number,'session-state',{active:true,lesson:studentState.today});
   }
@@ -1893,6 +2115,11 @@ function ensureDemoStudentChannel(){
   const sendPresence=type=>demoStudentChannel?.postMessage({type,sessionId:demoStudentSessionId,studentNumber:demoStudentNumber,clientId,embedded:isDemoStudentEmbedded});
   demoStudentChannel.addEventListener('message',event=>{
     const message=event.data;if(!message||message.sessionId!==demoStudentSessionId)return;
+    if(message.type==='demo-chat-policy'){
+      if(demoStudentActive&&message.target===demoStudentNumber&&message.targetClientId===clientId&&
+         message.startedAt===demoStudentPolicy?.startedAt)applyDemoStudentPolicy(message);
+      return;
+    }
     if(message.type==='session-start'||message.type==='session-state'){
       if(message.target&&Number(message.target)!==demoStudentNumber)return;
       if(message.targetClientId && message.targetClientId!==clientId)return;
@@ -1904,14 +2131,16 @@ function ensureDemoStudentChannel(){
         lessons=Array.isArray(saved)&&saved.length===5?saved.map(prepareMaterial):structuredClone(DEFAULT_LESSONS);
         if(message.planned?.plan&&message.lesson===workingLesson)lessons[workingLesson-1]=message.planned;
       }
-      demoStudentActive=Boolean(message.active??true);studentState.today=Number(message.lesson)||studentState.today;renderStudent();
+      demoStudentActive=Boolean(message.active??true);studentState.today=Number(message.lesson)||studentState.today;
+      applyDemoStudentPolicy(message);
+      renderStudent();
       setDemoStudentStage(demoStudentActive?`시연 수업 ${sequenceLabel(lessons[studentState.today-1],studentState.today-1)} · 연결됨`:'대기 중 · 교사 수업 시작을 기다려요.',demoStudentActive);
       if(demoStudentActive){setLiveInvite(true,studentState.today);updateStudentHelpPanel();if(message.nudge)receiveDemoStudentNudge(message.nudge);}
       else{setLiveInvite(false);linkedHelpState=null;updateStudentHelpPanel();resetDemoStudentChat();}
       return;
     }
     if(message.type==='session-end'){
-      demoStudentActive=false;linkedHelpState=null;setLiveInvite(false);updateStudentHelpPanel();resetDemoStudentChat();setDemoStudentStage('시연이 끝났어요 · 다음 시작을 기다려요.',false);return;
+      demoStudentActive=false;applyDemoStudentPolicy(message);linkedHelpState=null;setLiveInvite(false);updateStudentHelpPanel();resetDemoStudentChat();setDemoStudentStage('시연이 끝났어요 · 다음 시작을 기다려요.',false);return;
     }
     if(message.type==='demo-help-complete'&&(!message.targetClientId||message.targetClientId===clientId)){linkedHelpState={status:'completed'};updateStudentHelpPanel();}
     if(message.type==='student-nudge'&&Number(message.target)===demoStudentNumber&&(!message.targetClientId||message.targetClientId===clientId)){receiveDemoStudentNudge(message.nudge);}
@@ -1965,6 +2194,7 @@ function renderDemoPresentationControls(){
   controls.querySelector('#openDemoStudentWindow').addEventListener('click',()=>{
     const number=Number(select.value);demoPresentationSelectedStudent=number;saveDemoPresentationState();const url=demoStudentWindowUrl(number);const popup=window.open(url,`choroki-demo-${demoPresentationSessionId}-${number}`,'popup=yes,width=450,height=820,resizable=yes,scrollbars=yes');
     if(!popup){const anchor=controls.querySelector('#demoStudentDirectLink');anchor.href=url;anchor.dataset.blocked='yes';anchor.classList.remove('hidden');return;}
+    demoChatPopups.set(number,popup);
     const anchor=controls.querySelector('#demoStudentDirectLink');anchor.dataset.blocked='';anchor.classList.add('hidden');refreshDemoStudentControls();
   });
   controls.querySelector('#toggleSplitDemo').addEventListener('click',()=>setSplitDemoMode(!document.querySelector('.classroom-screen')?.classList.contains('is-split-demo')));
@@ -1997,6 +2227,23 @@ function renderLiveControl(){
   }
   const actionHost=document.querySelector('.classroom-roster-actions');if(actionHost)actionHost.append(bar);else document.querySelector('.classroom-controls-row')?.insertAdjacentElement('afterend',bar);
   bar.querySelector('#liveToggle')?.addEventListener('click',toggleLiveClass);
+  if(active){
+    const monitor=document.createElement('button');
+    monitor.type='button';monitor.className='chat-monitor-open';monitor.textContent='AI 대화';
+    monitor.setAttribute('aria-haspopup','dialog');
+    bar.querySelector('.live-connection-state').replaceWith(monitor);
+    monitor.onclick=()=>{
+      const ref=activeClassRef;
+      openChatMonitor({
+        source:demo?'시연':entry.label,number:null,
+        alias:n=>demo?demoAlias(n):entry.aliases?.[n]||'',
+        valid:()=>activeClassRef===ref&&(demo?demoLiveActive:Boolean(classroomRoster?.live?.active)),
+        read:async()=>demo?readDemoChat():classRequest(entry,'/live/chat'),
+        update:async(number,mode,startedAt)=>demo?updateDemoChat(number,mode,startedAt):
+          classRequest(entry,'/live/chat',{method:'POST',body:JSON.stringify({number,mode,startedAt})})
+      });
+    };
+  }
 };
 function demoLiveState(number){return demoLiveStudents[number]||{state:'unknown'};}
 function liveInfoForRow(row,demo){
@@ -2050,7 +2297,7 @@ function renderClassroomList(){
   document.querySelector('#clearRoster').hidden=!(classroomSearchText||classroomLiveFilter!=='all'||classroomStatusFilter!=='all');
   const filters=[['all','실시간 전체',rows.length],['away','화면 가려짐',rows.filter(row=>liveFilterMatch(row,'away',demo)).length],['offTopic','주제 밖 질문',rows.filter(row=>liveFilterMatch(row,'offTopic',demo)).length],['pending','확인 대기',rows.filter(row=>liveFilterMatch(row,'pending',demo)).length],['help','도움 요청',helpCount]];
   const filterHost=document.querySelector('#liveFilterBar');
-  if(filterHost){filterHost.classList.toggle('hidden',!(demo?demoLiveActive:Boolean(classroomRoster?.live?.active)));const filtersMarkup=`<div class="live-filter-buttons" role="group" aria-label="실시간 수업 상태 필터">${filters.map(([key,label,count])=>`<button type="button" data-live-filter="${key}" class="live-filter-chip ${classroomLiveFilter===key?'active':''}" aria-pressed="${classroomLiveFilter===key}">${label}<span>${count}</span></button>`).join('')}</div><p class="live-filter-note">화면 상태로 집중도를 판단할 수 없어요. 주제 밖 질문은 횟수만 표시해요.</p>`;if(filterHost._markup!==filtersMarkup){
+  if(filterHost){filterHost.classList.toggle('hidden',!(demo?demoLiveActive:Boolean(classroomRoster?.live?.active)));const filtersMarkup=`<div class="live-filter-buttons" role="group" aria-label="실시간 수업 상태 필터">${filters.map(([key,label,count])=>`<button type="button" data-live-filter="${key}" class="live-filter-chip ${classroomLiveFilter===key?'active':''}" aria-pressed="${classroomLiveFilter===key}">${label}<span>${count}</span></button>`).join('')}</div><p class="live-filter-note">화면 상태와 대화 공유는 별개예요.</p>`;if(filterHost._markup!==filtersMarkup){
     const focused=filterHost.contains(document.activeElement)?document.activeElement.dataset.liveFilter:null;
     filterHost.innerHTML=filtersMarkup;filterHost._markup=filtersMarkup;
     if(focused)filterHost.querySelector('[data-live-filter="'+focused+'"]')?.focus({preventScroll:true});

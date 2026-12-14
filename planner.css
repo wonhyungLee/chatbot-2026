@@ -16,7 +16,7 @@
 .lp .lp-tabs{background:#e6eeeb;border-radius:14px;gap:3px;padding:3px}
 .lp .lp-tabs button{border:0;background:transparent;padding-inline:18px;min-height:36px;color:#536b62}
 .lp .lp-tabs button[aria-pressed=true]{background:#fff;color:#0b644b;box-shadow:0 1px 5px #1637281c}
-.lp .lp-source select{max-width:205px;text-overflow:ellipsis}
+.lp .lp-source select{width:165px;max-width:100%;text-overflow:ellipsis}
 .lp .lp-refresh,.lp .lp-arrow{font-size:21px;padding:0;line-height:1;width:40px;flex:none}
 .lp .lp-actions{margin-left:auto}
 .lp button.lp-primary{background:var(--green);color:white;border-color:var(--green);padding-inline:20px}
