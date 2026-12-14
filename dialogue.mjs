@@ -1,4 +1,4 @@
-import { lessonMysteries, readGuess } from './mystery.js';
+import { lessonMysteries, readGuess, teachPrompt } from './mystery.js';
 import { safeFoodReply, unsupportedFoodQuestion } from './lesson-safety.mjs';
 
 // A dialogue turn uses teacher-authored learning material and, at most, the last
@@ -15,6 +15,22 @@ const tasks = new Map([
 const science = /생태|생물|동물|식물|먹이|사슬|그물|연못|환경|숲|개구리|메뚜기|애벌레|화살표|공기|햇빛|물고기|지렁이|나무|서식지|오염|쓰레기|보전|보호|수련|버섯|일회용품|(?:^|\s)(?:뱀|풀|새|흙|물)(?:[은는이가도을를에의과만]|[?!.,\s]|$)/u;
 const continuation = /^(?:그래서|그러면|그럼|그런데|근데|그건|그거|그게|그것|걔|얘|그애|그쪽|그중|거기|아까|방금|또|반대로|거꾸로|맞아|아니|왜|어디|누가|누구|나는|내가|내생각|뭐가|이걸|다른예|예를|이유|힌트|쉽게|다시|더쉽게|설명|응$|네$)|(?:한줄|두줄|먹으면|먹어|먹혀|먹는|먹히는|도망가|그렸|그리면|연결해|향해|헷갈|어려워|모르겠|이해가?안|무슨말|무슨뜻|맞아|맞나요|틀렸|힌트|해볼까|예시|다음엔|해줘|천천히|짧게)/u;
 const excluded = /(?:맛집|게임|주식|축구|아이돌|대통령|연예인|유튜브|노래|영화|비밀번호|농담|만화|라면추천|숙제대신)/u;
+
+// Keep short explanations tied to the specific riddle that invited them.
+function teachingFragment(kind,text){
+  if(['frog','hopper','snake','grass','arrow','net'].includes(kind)){
+    return /^(?:왜냐하면|그건|그냥)?(?:둘다|두개다|두마리다|둘을다|둘을|다)?(?:잡아)?먹(?:으니까|기때문|어|잖아|거든|혀|히는|는쪽|는거)/u.test(text) ||
+      /^(?:두갈래|두줄|한줄|여러갈래|한곳에|한군데)|얽혀|겹쳐|이어져|먹히는쪽|먹는쪽/u.test(text);
+  }
+  if(kind==='sun'||kind==='water')return /살아있|살아가|살지않|생명이/u.test(text);
+  if(kind==='tree')return /달라진점|살곳|사는곳|어떤영향/u.test(text);
+  return /다시쓰|여러번(?:쓰|쓸|사용)|텀블러|다회용|분리수거|분리배출|바르게버/u.test(text);
+}
+
+function missingSpecies(compact,contains){
+  return (compact.match(/상어|고래|호랑이|코끼리|펭귄|토끼|지렁이|도롱뇽|사자|고양이|곰팡이|독수리|악어|다람쥐|여우|늑대|공룡/gu)||[])
+    .some(word=>!contains(word));
+}
 
 function lessonPieces(lesson,fields,allowed){
   if(!lesson)return [];
@@ -38,13 +54,29 @@ export function planDialogue({dialogue,question,lessons,ranked,followUp,allowed,
   const task=tasks.has(dialogue.task)?dialogue.task:greeting?'welcome':'ask';
   const explicit=task!=='ask';
   const pieces=(lesson,fields=lessonFields)=>lessonPieces(lesson,fields,allowed);
-  if(dialogue.task==='mystery'){
+  if(dialogue.task==='mystery'||dialogue.task==='teach'){
     // Do not accept client-provided clues, solutions or grading instructions.
     const card=lessonMysteries(focus).find(item=>item.kind===dialogue.kind);
-    const guess=readGuess(card,question);
-    if(guess?.action!=='guess')return null;
+    if(!card)return null;
     const sources=pieces(focus,['examples','keySentence','activity','goal']);
     if(!sources.some(s=>card.needs.test(s.sentence.replace(/\s/gu,''))))return null;
+    const guess=readGuess(card,question);
+    if(dialogue.task==='teach'){
+      const prompt=teachPrompt(card);
+      if(!prompt||!allowed(question))return null;
+      const evidence=sources.map(s=>s.sentence).join(' ');
+      if(missingSpecies(compact,word=>evidence.includes(word)))return {sources:[]};
+      const concept=question.match(science)?.[0].trim().replace(/^([뱀풀새흙물]).$/u,'$1');
+      const relevant=(concept&&evidence.includes(concept)) || ranked.some(s=>s.lessonIndex===focus.index&&s.score>=2.5);
+      if(!relevant&&guess?.action!=='hint'&&!teachingFragment(card.kind,compact))return null;
+      const guide=[
+        '학생이 초록이에게 설명하는 차례야. 네가 물은 말은 “'+prompt.question+'”야.',
+        '채점하거나 정답을 대신 말하지 마. 학생이 설명한 연결 한 가지를 네가 어떻게 이해했는지 짧게 되짚어 줘.',
+        '빠졌거나 헷갈린 부분이 있으면 교재에서 확인할 단서 하나로 다시 생각하게 도와줘. 충분하면 억지로 고치지 마.'
+      ].join(' ');
+      return {task:'teach',focus:focus.index,guide,sources,outsideChain:unsupportedFoodQuestion(question,evidence)};
+    }
+    if(guess?.action!=='guess')return null;
     const guide=[
       '학생이 방금 숲속 수수께끼에 답했어. 단서는 “'+card.clue+'”야.',
       guess.found?'학생이 '+card.answer+'을(를) 찾아냈어. 학생이 짚은 대상의 이름을 넣어서 핵심 단서와 어떻게 연결되는지 짧고 생생하게 알려 줘.':
@@ -76,8 +108,7 @@ export function planDialogue({dialogue,question,lessons,ranked,followUp,allowed,
   if(!explicit && !continuing && !science.test(question) && !specific &&
       !/수업|차시|오늘배|결석|공부|과학|배운거|오늘할|방향|첫활동|도망가는쪽/u.test(compact))return null;
   // Do not use an earlier example as evidence for a species never in the course.
-  const missing=(compact.match(/상어|고래|호랑이|코끼리|펭귄|토끼|지렁이|도롱뇽|사자|고양이|곰팡이|독수리|악어|다람쥐|여우|늑대|공룡/gu)||[])
-    .some(word=>!lessons.some(l=>lessonFields.some(field=>l[field]?.includes(word))));
+  const missing=missingSpecies(compact,word=>lessons.some(l=>lessonFields.some(field=>l[field]?.includes(word))));
   if(missing)return {sources:[]};
   const priority=task==='summary'?['keySentence','examples','studentLanguage','activity']:
     task==='activity-preview'?['activity','goal','examples','keySentence']:
@@ -156,6 +187,7 @@ export function readDialogue(value,turn,question,allowed,checkReply,lessons){
   const raw=typeof result.answer==='string'?result.answer.trim():'';
   const text=raw.replace(/^(?:(?:응|아니|맞아|맞았어|틀렸어|아니야|틀리지\s*않았어|틀린\s*게\s*아니야|네\s*말이\s*맞아)[.!。,，]+\s*)+(?=\S)/u,'');
   if(!text || text.length>180 || !allowed(text))return null;
+  if(turn.task==='teach'&&/정답|오답|채점|점수|\d+\s*점/u.test(text))return null;
   if(turn.task==='mystery'){
     const compact=text.normalize('NFKC').replace(/[\s\p{P}\p{S}\p{Cf}]+/gu,'');
     const namesAnswer=compact.includes(turn.card.answer);

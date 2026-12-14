@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env server.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
-    "build": "node --check server.mjs && node --check app.js && node --check garden.js && node --check sprout-art.js && node --check classroom.js && node --check mystery.js && node --check mystery-art.js && node --check canopy.js && node --check coaching.js && node --check green-charts.js && node --check lesson-draft.js && node --check service-worker.js && node --check preview.mjs",
+    "build": "node --check server.mjs && node --check app.js && node --check insights.js && node --check learning.mjs && node --check dialogue.mjs && node --check garden.js && node --check sprout-art.js && node --check classroom.js && node --check mystery.js && node --check mystery-art.js && node --check canopy.js && node --check coaching.js && node --check green-charts.js && node --check lesson-draft.js && node --check service-worker.js && node --check preview.mjs",
     "test": "node --test",
     "preview": "node --env-file-if-exists=.env preview.mjs",
     "watch": "node --watch --env-file-if-exists=.env preview.mjs"

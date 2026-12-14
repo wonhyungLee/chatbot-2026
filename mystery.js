@@ -102,3 +102,29 @@ export function questionDrafts(lesson){
   }
   return [...new Set([...ideas,'오늘 배울 내용을 예로 들어 줄래?','오늘 첫 활동은 어떻게 시작해?'])];
 }
+
+// Only used with a card recovered from the current lesson. The sentence starts
+// are optional, editable, and never submitted on the learner's behalf.
+const explain = {
+  frog: ['개구리는 한 마리인데, 왜 화살표가 두 개나 필요할까?', '개구리는 ', '두 화살표는 각각 어디서 출발해?'],
+  hopper: ['메뚜기가 풀과 개구리 사이에 있는 까닭을 알려 줄래?', '메뚜기는 ', '풀을 먹는 쪽과 개구리에게 먹히는 쪽을 찾아봐.'],
+  sun: ['햇빛은 왜 비생물이라고 할까?', '햇빛은 ', '스스로 살아가는지 생각해 봐.'],
+  tree: ['나무를 벤 뒤에 숲에서 무엇을 살펴봐야 할까?', '나무를 베면 ', '숲에서 달라진 점을 떠올려 봐.'],
+  bottle: ['한 번 쓰고 버리는 물건을 줄이려면 어떻게 하면 좋을까?', '나는 ', '여러 번 쓸 수 있는 물건을 떠올려 봐.'],
+  net: ['먹이사슬과 먹이그물은 어떻게 달라?', '먹이사슬은 ', '이어진 길의 모양을 비교해 봐.'],
+  water: ['물과 수련을 어떻게 구별했는지 알려 줄래?', '물은 ', '둘 중 살아 있는 것은 뭘까?'],
+  snake: ['개구리에서 뱀으로 화살표를 그리는 건 어떤 뜻일까?', '뱀이 ', '화살표 끝에 있는 생물을 살펴봐.'],
+  grass: ['풀에서 메뚜기로 향하는 화살표를 말로 풀어 줄래?', '메뚜기가 ', '풀을 먹는 쪽이 어디인지 생각해 봐.'],
+  trash: ['쓰레기를 버릴 때 주변 환경을 위해 무엇을 할 수 있을까?', '쓰레기를 ', '어디에 버려야 할지 떠올려 봐.'],
+  arrow: ['화살표의 시작과 끝은 어떻게 정해?', '화살표는 ', '먹는 쪽과 먹히는 쪽을 구별해 봐.']
+};
+export function teachPrompt(card){
+  if(!card||!Object.hasOwn(explain,card.kind))return null;
+  const [question,stem,hint]=explain[card.kind];
+  return {question,stem,hint};
+}
+
+export function hasFoodWeb(lesson){
+  const text=clean(lesson?.examples);
+  return text.includes('풀→메뚜기→개구리→뱀')&&text.includes('풀→애벌레→개구리');
+}

@@ -1,5 +1,6 @@
-import { lessonMysteries, readGuess, questionDrafts } from './mystery.js';
-import { mysteryArt } from './mystery-art.js';
+import { lessonMysteries, readGuess, questionDrafts, teachPrompt, hasFoodWeb } from './mystery.js';
+import { mountInsight } from './insights.js';
+import { mysteryArt, clueTrail } from './mystery-art.js';
 import { renderCanopy } from './canopy.js';
 import { makeGarden } from './garden.js';
 import { matchesQuiz, searchStudent, sortStudents, reviewRows, quizChoices, filterBar } from './classroom.js';
@@ -234,8 +235,8 @@ function foodDiagram() {
 
 function renderWebActivity() {
   const host = document.querySelector('#webActivity');
-  const active = studentState.today === 3;
-  if (!active) { host.innerHTML = '<p class="activity-unavailable">이 활동은 3차시에서 열 수 있어요. 수업 바꾸기에서 오늘 차시를 확인해 주세요.</p>'; return; }
+  const active = studentState.today === 3 && hasFoodWeb(lessons[2]);
+  if (!active) { host.innerHTML = '<p class="activity-unavailable">이 활동에는 두 먹이사슬이 있는 3차시 자료가 필요해. 지금 수업에서 궁금한 걸 물어봐 줘.</p>'; return; }
   const web = studentState.webAnswer || '';
   host.innerHTML = `<div class="web-activity-heading"><div><p class="section-kicker">오늘의 짧은 활동</p><h3>애벌레를 어디와 연결할까?</h3></div><span class="web-step">먹이그물 이어 보기</span></div><p class="web-instruction">두 먹이 사슬을 보고 애벌레 다음 화살표를 골라요.</p><div class="web-drawing" aria-label="먹이그물 연결 활동 그림">${interactiveFoodWeb(web)}</div><div class="web-choices" role="group" aria-label="애벌레 다음 화살표를 연결할 생물"><button type="button" data-web-answer="frog" class="web-choice ${web==='frog'?'selected':''}" ${web==='frog'?'disabled':''}>개구리</button><button type="button" data-web-answer="snake" class="web-choice ${web==='snake'?'selected wrong-choice':''}" ${web==='frog'?'disabled':''}>뱀</button></div><p class="web-feedback ${web==='frog'?'success':''}" aria-live="polite">${web==='frog'?'잘 연결했어요! 먹이그물에서는 개구리가 메뚜기와 애벌레처럼 서로 다른 먹이를 먹을 수 있어요.':web==='snake'?'방향 힌트: 애벌레를 먹는 생물은 누구일까요? 화살표는 애벌레(먹히는 쪽)에서 먹는 쪽으로 향해요. 다시 골라볼 수 있어요.':'풀을 먹은 애벌레는 누구의 먹이가 될까요?'}</p>${web==='frog'?'<button type="button" class="web-retry" id="retryWeb">다시 해 보기</button>':''}<button type="button" class="activity-return" data-close-dialog>대화로 돌아가기</button>`;
   host.querySelectorAll('[data-web-answer]').forEach(button=>button.addEventListener('click',()=>{
@@ -261,7 +262,7 @@ function addMessage(text, role = 'bot', options = {}) {
   const row = document.createElement('div'); row.className = `message-row ${role}`;
   if (role === 'bot') {
     const avatar = document.createElement('button'); avatar.className = options.sproutMood?`nudge-reaction-character sprout-mood-avatar mood-${options.sproutMood}`:'mini-sprout'; avatar.type = 'button'; avatar.setAttribute('aria-label', options.sproutMood==='thinking'?'초록이가 생각하고 있어요':options.sproutMood==='happy'?'초록이가 기뻐해요':options.sproutMood==='comfort'?'초록이가 응원해요':'초록이와 대화하기'); avatar.dataset.bud=options.sproutMood||'idle';avatar.innerHTML=garden.face(avatar.dataset.bud);
-    avatar.title='초록이 꾸미기';avatar.setAttribute('aria-label',avatar.getAttribute('aria-label')+' · 내 숲 열기');avatar.addEventListener('click',garden.open); row.append(avatar);
+    avatar.tabIndex=-1;avatar.title='초록이 꾸미기';avatar.setAttribute('aria-label',avatar.getAttribute('aria-label')+' · 내 숲 열기');avatar.addEventListener('click',garden.open); row.append(avatar);
   }
   const bubble = document.createElement('div'); bubble.className = 'message-bubble';
   const body = document.createElement('div'); body.className = 'message-text';
@@ -382,6 +383,8 @@ function startClueHunt(){
   scrollChatToLatest();
 }
 function renderStudent() {
+  const number=document.querySelector('#chatLessonNumber');
+  if(number.textContent!==studentState.today+'차시')clearThinking();
   renderSelects();updateLessonLabels();
   const scope=isDemoStudentWindow?'demo-'+demoStudentNumber:linkedSessionToken?'linked':'guest';
   garden.select(scope+'-'+studentState.today,!isDemoStudentWindow&&!linkedSessionToken&&!entryHash.get('token'));
@@ -402,7 +405,7 @@ function enterChat(event) {
   if (!document.querySelector('#chatMessages').children.length) {
     document.querySelector('#chatScreen').classList.remove('has-interacted');
     document.querySelector('#chatScreen').classList.add('is-first-turn');
-    addMessage('안녕! 오늘은 뭘 같이 알아볼까?', 'bot',{sproutMood:'wave'});
+    addMessage(lessonMysteries(lessons[studentState.today-1]).length?'안녕, 숲 탐정! 단서를 같이 볼까?':'안녕! 오늘은 뭐가 궁금해?', 'bot',{sproutMood:'wave'});
     setSuggestions(initialSuggestions());
   }
   updateStudentHelpPanel();
@@ -431,27 +434,34 @@ function initialSuggestions() {
   const deck=lessonMysteries(lessons[studentState.today-1]);
   return [
     ...(deck.length?[{label:'숲속 수수께끼',intent:'mystery',initial:true}]:[]),
-    { label: '지난 시간에 뭐 배웠어?', intent: 'summary', icon: 'book', initial: true },
+    { label: '지난 수업 돌아보기', intent: 'summary', icon: 'book', initial: true },
     { label: '오늘은 뭐 해?', intent: 'goal', icon: 'sun', initial: true },
     { label: '퀴즈 내 줘', intent: 'quiz', icon: 'check', initial: true },
-    { label: '어디까지 배웠는지 몰라요', intent: 'diagnostic', initial: true }
+    { label: '어디부터 할까?', intent: 'diagnostic', icon:'compass', initial: true }
   ];
 }
 function suggestionIcon(name) {
+  if (name === 'compass') return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M16 7l-2 7-7 3 3-7Z"/></svg>';
   if (name === 'book') return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5c2.7-.9 5.4-.4 8 1.2v13c-2.6-1.6-5.3-2.1-8-1.2v-13Zm16 0c-2.7-.9-5.4-.4-8 1.2v13c2.6-1.6 5.3-2.1 8-1.2v-13Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7 9h2m-2 3h2m6-3h2m-2 3h2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
   if (name === 'sun') return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 19 6v5.2c0 4.4-2.8 7.5-7 9.3-4.2-1.8-7-4.9-7-9.3V6l7-2.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m8.5 12 2.2 2.2 4.8-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 }
 function setSuggestions(items) {
   const nav = document.querySelector('#suggestedQuestions'); nav.replaceChildren();
+  nav.scrollLeft=0;nav.scrollTop=0;
   for (const item of items) {
     const button = document.createElement('button'); button.type = 'button'; button.className = `suggestion-chip${item.initial ? ' suggestion-card' : ''}`;
     if(item.intent==='mystery'&&item.initial&&document.querySelector('#chatScreen').classList.contains('is-first-turn')){
       const card=lessonMysteries(lessons[studentState.today-1])[0];
-      button.classList.add('mystery-invite');
-      button.innerHTML='<span class="mystery-picture">'+mysteryArt(card.kind,false)+'</span><span class="mystery-title"><b>숲속 수수께끼</b><span class="suggestion-label"></span></span><span class="suggestion-arrow" aria-hidden="true">›</span>';
-      button.querySelector('.suggestion-label').textContent=card.clue;
-      button.dataset.intent='mystery';nav.append(button);continue;
+      const panel=document.createElement('section');
+      panel.className='field-card';
+      panel.innerHTML='<div class="field-kicker">숲속 수수께끼</div><h2></h2>'+clueTrail(card)+'<div class="field-buttons"></div>';
+      panel.querySelector('h2').textContent=card.clue.replace('둘 다','둘\u00a0다');
+      button.className='take-turn';button.dataset.intent='mystery';button.textContent='내가 맞혀 볼래';
+      const hint=document.createElement('button');
+      hint.type='button';hint.dataset.intent='first-hint';hint.textContent='힌트 보기';
+      panel.lastElementChild.append(button,hint);
+      nav.append(panel);continue;
     }
     if (item.icon) { const icon = document.createElement('span'); icon.className = 'suggestion-icon'; icon.innerHTML = suggestionIcon(item.icon); button.append(icon); }
     const label = document.createElement('span'); label.className = 'suggestion-label'; label.textContent = item.label; button.append(label);
@@ -503,7 +513,7 @@ function conversationSuggestions(dialogue,data,related,followUp){
     items.push({label:'다음 복습',intent:'next-summary'});
   }else if(dialogue.task==='summary'){
     items.push({label:'오늘은 뭐 해?',intent:'goal'});
-  }else if(studentState.today===3 && (related||dialogue.task==='goal')){
+  }else if(studentState.today===3 && hasFoodWeb(lessons[2]) && (related||dialogue.task==='goal')){
     items.push({label:'먹이그물 이어 보기',intent:'activity'});
   }else if(dialogue.task==='goal'){
     items.push({label:'첫 활동 보기',intent:'activity-preview'});
@@ -515,31 +525,39 @@ function conversationSuggestions(dialogue,data,related,followUp){
 }
 
 function startQuiz(prompt = '확인 퀴즈 풀기') {
+  if(linkedAnswerInFlight)return;
+  retireQuiz();
   previousExplanation=null;
   quizLessonIndex = chooseQuizLesson(); quizWaitingRetry = false;
   lastTopic=lessons[quizLessonIndex].assessment.question;
   const lesson = lessons[quizLessonIndex]; const q = lesson.assessment;
   addMessage(prompt, 'user');
-  addMessage(`${lesson.title}에서 하나만 확인해 볼게!${lesson.studentLanguage?` ${shortText(lesson.studentLanguage,90)}`:''}`, 'bot', { sourceIndex: quizLessonIndex });
+  addMessage(`${quizLessonIndex+1}차시 ‘${lesson.title}’에서 하나만 확인해 볼게!${lesson.studentLanguage?` ${shortText(lesson.studentLanguage,90)}`:''}`, 'bot', { sourceIndex: quizLessonIndex });
   renderQuizQuestion(); setSuggestions([]);
+}
+function retireQuiz(){
+  for(const b of document.querySelectorAll('#chatMessages .live-quiz :is(.quiz-option,.quiz-retry)'))b.disabled=true;
+  quizLessonIndex=null;quizWaitingRetry=false;
 }
 function renderQuizQuestion() {
   reportDemoActivity('quiz');
   const lesson = lessons[quizLessonIndex]; const q = lesson.assessment;
   linkedAttemptId=linkedSessionToken?(globalThis.crypto?.randomUUID?.()||`${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`):null;
   const bubble = addMessage('', 'bot');
-  bubble.replaceChildren();
+  bubble.replaceChildren();bubble.classList.add('live-quiz');
   const title = document.createElement('strong'); title.textContent = `확인 퀴즈 · ${lesson.title}`; bubble.append(title);
   const prompt = document.createElement('p'); prompt.textContent = q.question; prompt.style.margin = '7px 0'; bubble.append(prompt);
   const choices = document.createElement('div'); choices.className = 'quiz-options';
   q.options.forEach((option, index) => {
     const button = document.createElement('button'); button.className = 'quiz-option'; button.type = 'button'; button.textContent = `${index + 1}. ${option}`; button.addEventListener('click', () => gradeQuiz(index, bubble)); choices.append(button);
   }); bubble.append(choices);
-  scrollChatToLatest();
+  choices.firstElementChild?.focus({preventScroll:true});scrollChatToLatest();
 }
 async function gradeQuiz(selected, bubble) {
   if(linkedAnswerInFlight)return;
+  if(quizLessonIndex===null||!bubble.isConnected)return;
   linkedAnswerInFlight=true;
+  const sourceIndex=quizLessonIndex;
   const lesson = lessons[quizLessonIndex]; const q = lesson.assessment;
   const choices = [...bubble.querySelectorAll('.quiz-option')];
   choices.forEach(button=>button.disabled=true);
@@ -574,7 +592,7 @@ async function gradeQuiz(selected, bubble) {
     bubble.querySelectorAll('.quiz-hint,.quiz-retry,.source-link').forEach(node => node.remove());
      setQuizSproutReaction(bubble,'happy');
     const feedback = document.createElement('p'); feedback.className = 'quiz-hint'; feedback.textContent = `${lesson.studentLanguage?'좋아!':'맞아!'} ${shortText(cleanExplanation, 88)}`; bubble.append(feedback);
-    const source = document.createElement('button'); source.type = 'button'; source.className = 'source-link'; source.textContent = `${quizLessonIndex + 1}차시 원문`; source.addEventListener('click', () => openSource(quizLessonIndex)); bubble.append(source);
+    const source = document.createElement('button'); source.type = 'button'; source.className = 'source-link'; source.textContent = `${quizLessonIndex + 1}차시 원문`; source.addEventListener('click', () => openSource(sourceIndex)); bubble.append(source);
     studentState.quizPassed = true; if(!linkedSessionToken)persistSession();
     setSuggestions([{ label: '수업 합류 카드 만들기', intent: 'join' }, ...nextSuggestions('quiz').slice(0, 2)]);
     scrollChatToLatest();
@@ -582,10 +600,10 @@ async function gradeQuiz(selected, bubble) {
     choices.forEach((button, index) => { if (index === selected) button.classList.add('incorrect'); });
      setQuizSproutReaction(bubble,'comfort');
     const hintNode = document.createElement('div'); hintNode.className = 'quiz-hint'; hintNode.textContent = `괜찮아, 다른 예로 같이 살펴보자. ${hint}`; bubble.append(hintNode);
-    const cite = document.createElement('button'); cite.type = 'button'; cite.className = 'source-link'; cite.textContent = `${quizLessonIndex + 1}차시 원문에서 근거 찾기`; cite.addEventListener('click', () => openSource(quizLessonIndex)); bubble.append(cite);
+    const cite = document.createElement('button'); cite.type = 'button'; cite.className = 'source-link'; cite.textContent = `${quizLessonIndex + 1}차시 원문에서 근거 찾기`; cite.addEventListener('click', () => openSource(sourceIndex)); bubble.append(cite);
     const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'quiz-retry'; retry.textContent = '다시 골라볼게요'; retry.addEventListener('click', () => { bubble.querySelectorAll('.quiz-options,.quiz-hint,.quiz-retry,.source-link').forEach(node => node.remove()); renderQuizQuestion(); }); bubble.append(retry);
     const adapt=document.createElement('button');adapt.type='button';adapt.className='quiz-retry adaptive-review-button';adapt.textContent='다르게 설명해 줘';adapt.addEventListener('click',()=>startAdaptivePractice(selected,bubble));bubble.append(adapt);
-    quizWaitingRetry = true;
+    quizWaitingRetry = true;retry.focus({preventScroll:true});
     scrollChatToLatest();
   }
   linkedAnswerInFlight=false;
@@ -631,7 +649,7 @@ function renderJoinCard() {
   const details = [`복습한 내용: ${shortText(summary, 180)}`, `오늘 첫 활동: ${shortText(lesson.firstActivity || lesson.activity, 130)}`, ...(studentState.helpNote ? [`도움 메모: ${studentState.helpNote}`] : [])].join('\n');
   const card = addMessage(preview, 'bot', { sourceIndex: studentState.today - 1, details: { label: '자세히 보기', text: details } });
   card.classList.add('join-card-bubble');
-  setSuggestions([...(studentState.today === 3 ? [{ label: '먹이그물 이어 보기', intent: 'activity' }] : [{ label: '오늘 활동 보기', intent: 'activity-preview' }]), { label: '초록이에게 더 물어보기', intent: 'prompt' }]);
+  setSuggestions([...(studentState.today === 3 && hasFoodWeb(lessons[2]) ? [{ label: '먹이그물 이어 보기', intent: 'activity' }] : [{ label: '오늘 활동 보기', intent: 'activity-preview' }]), { label: '초록이에게 더 물어보기', intent: 'prompt' }]);
 }
 
 function hasPersonalInfo(text) { return /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(text) || /(?:01[016789]|0\d{1,2})[-\s.]?\d{3,4}[-\s.]?\d{4}/.test(text) || /\b\d{6}[-\s]?[1-4]\d{6}\b/.test(text) || /(?:제\s*이름은|내\s*이름은|(?:저는|나는)(?!\s*(?:개구리|애벌레|메뚜기|먹이사슬|먹이그물|생태계|비생물|생물|화살표)(?:이?라고\s*생각|인\s*것\s*같)))\s*[가-힣]{2,4}(?:입니다|이야|라고|인데)/u.test(text); }
@@ -698,7 +716,7 @@ function followUpIntent(text){
   return '';
 }
 function resetTopic(){
-  leaveMystery();mysteryCursor=0;resetQuestionDraft();
+  retireQuiz();leaveMystery();mysteryCursor=0;resetQuestionDraft();
   lastTopic='';
   previousExplanation=null;
   previousCoaching=false;
@@ -746,7 +764,11 @@ function showCoaching(signal, result) {
   scrollChatToLatest();
 }
 let mystery=null,mysteryCursor=0;
+let explanation=null;
+
 function leaveMystery(){
+  explanation=null;
+  document.querySelector('#questionForm').classList.remove('teaching');
   mystery=null;
   document.querySelector('#studentQuestion').placeholder='초록이에게 직접 물어봐';
   document.querySelector('#questionForm').classList.remove('guessing');
@@ -759,7 +781,9 @@ function picture(bubble,card,visible){
   title.textContent=visible?card.answer:'숲속 수수께끼';
   const graphic=document.createElement('div');
   graphic.className='mystery-graphic';
-  graphic.append(badge,title);
+  if(['frog','hopper'].includes(card.kind)){
+    graphic.classList.add('trail-picture');graphic.innerHTML=clueTrail(card,visible);
+  }else graphic.append(badge,title);
   bubble.prepend(graphic);
   scrollChatToLatest();
 }
@@ -770,7 +794,7 @@ function mysteryActions(){
 function beginMystery(announce=true){
   const cards=lessonMysteries(lessons[studentState.today-1]);if(!cards.length)return;
   if(announce)addMessage(mysteryCursor?'하나 더 내 줘!':'숲속 수수께끼 해 볼래!','user');
-  markChatInteracted();resetQuestionDraft();
+  markChatInteracted();leaveMystery();resetQuestionDraft();
   previousExplanation=null;lastTopic='';
   mystery=cards[mysteryCursor++%cards.length];
   const bubble=addMessage(mystery.clue,'bot',{sproutMood:'curious'});
@@ -817,10 +841,87 @@ function finishGuess(card,guess,solar,label){
   if(guess){garden.earn('explore');reportDemoActivity('found');}
   else reportDemoActivity('chat');
   const cards=lessonMysteries(lessons[studentState.today-1]);
-  setSuggestions([{label:previousExplanation.next,question:previousExplanation.next},
+  explanation={card,lesson:studentState.today,active:false,first:null};
+  setSuggestions([{label:'내가 설명할래',intent:'teach'},{label:previousExplanation.next,question:previousExplanation.next},
     ...(cards.length>1?[{intent:'mystery',label:'하나 더 맞힐래'}]:[]),
     {intent:'quiz',label:'퀴즈 내 줘'}]);
 }
+// Keep a reference to the learner's own visible turn only for the current
+// exchange. A revision sends just the revised statement, never both drafts.
+function scaffold(action){
+  const turn=explanation;
+  if(!turn||turn.lesson!==studentState.today)return;
+  const {question,stem,hint}=teachPrompt(turn.card);
+  const input=document.querySelector('#studentQuestion');
+  if(action==='teach'||action==='revise'){
+    resetQuestionDraft();turn.active=true;
+    const revise=action==='revise'&&turn.last?.isConnected;
+    const bubble=addMessage(revise?'바꾸고 싶은 부분만 고쳐서 다시 들려줘.':question,'bot',{sproutMood:'curious'});
+    const tag=document.createElement('strong');tag.className='teach-tag';
+    tag.textContent=revise?'한 번 더 생각하기':'이번엔 네가 선생님';
+    bubble.prepend(tag);
+    document.querySelector('#questionForm').classList.add('teaching');
+    input.placeholder='초록이에게 설명해 줘';
+    if(revise&&!input.value.trim())input.value=turn.last.textContent;
+    setSuggestions([{intent:'stem',label:'첫말 빌리기'},{intent:'reason-clue',label:'생각 단서'},{intent:'leave-mystery',label:'다른 질문할래'}]);
+  }else if(action==='stem'&&!input.value.trim())input.value=stem;
+  else if(action==='reason-clue'&&turn.active){
+    addMessage(hint,'bot',{sproutMood:'thinking',sourceIndex:turn.lesson-1});
+    document.querySelector('[data-intent="reason-clue"]')?.remove();
+  }
+  input.dispatchEvent(new Event('input'));input.focus({preventScroll:true});
+  scrollChatToLatest();
+}
+// Mirror only the learner's explanation in the current view. Never write it
+// to a class record, browser storage, or the teacher's recommendation request.
+function clearThinking(){
+  const book=document.querySelector('#gardenThinking');
+  book.hidden=true;book.open=false;book.querySelector('div').replaceChildren();
+  studentState.webAnswer='';
+}
+function keepThinking(turn,message,generated){
+  const book=document.querySelector('#gardenThinking');
+  const page=turn.page||document.createElement('article');
+  const title=document.createElement('strong');
+  title.textContent=turn.lesson+'차시 · '+turn.card.clue;
+  page.replaceChildren(title);
+  const line=(label,text)=>{
+    const row=document.createElement('p'),name=document.createElement('b');
+    name.textContent=label;row.append(name,document.createTextNode(text));page.append(row);
+  };
+  const first=turn.first.textContent,last=turn.last.textContent;
+  if(first!==last)line('처음에는',first);
+  line(first===last?'내 설명':'다시 생각해 보니',last);
+  line(generated?'초록이의 답 · Solar':'수업 단서',message);
+  book.querySelector('div').prepend(page);turn.page=page;book.hidden=false;
+}
+function reflect(turn,studentTurn,solar,status){
+  const {card,lesson}=turn;
+  const message=solar?.answer||'네 설명과 이 단서를 비교해 봐. '+card.why;
+  const bubble=addMessage(message,'bot',{mode:status,sproutMood:'curious',sourceIndex:lesson-1});
+  if(solar)bubble.classList.add('solar-reply');
+  turn.active=false;turn.last=studentTurn.querySelector('.message-text');
+  turn.first??=turn.last;
+  keepThinking(turn,message,Boolean(solar));
+  if(turn.first!==turn.last&&turn.first.textContent!==turn.last.textContent){
+    const compare=document.createElement('details');compare.className='thinking-notes';
+    const title=document.createElement('summary');title.textContent='내 생각이 어떻게 달라졌지?';compare.append(title);
+    for(const [label,text] of [['처음 생각',turn.first.textContent],['고쳐 쓴 설명',turn.last.textContent]]){
+      const row=document.createElement('p'),key=document.createElement('strong');
+      key.textContent=label;row.append(key,document.createTextNode(text));compare.append(row);
+    }
+    compare.addEventListener('toggle',()=>{if(compare.open)compare.scrollIntoView({block:'nearest'});});
+    bubble.append(compare);
+  }
+  explanation=turn;lastTopic=message;
+  previousExplanation={answer:solar?.answer||card.why,lessons:[lesson],next:solar?.nextQuestion||''};
+  setSuggestions([{intent:'revise',label:'내 설명 다듬기'},
+    ...(solar?.nextQuestion?[{label:solar.nextQuestion,question:solar.nextQuestion}]:[]),
+    ...(lesson===3&&hasFoodWeb(lessons[2])?[{intent:'activity',label:'그림으로 이어 보기'}]:[]),
+    {intent:'quiz',label:'퀴즈 내 줘'}]);
+  scrollChatToLatest();
+}
+
 async function onQuestion(question,buttonIntent='') {
   const trimmed = question.trim(); if (!trimmed) return;
   if (questionInFlight) return;
@@ -866,9 +967,14 @@ async function onQuestion(question,buttonIntent='') {
   const guess=!coaching&&!localIntent&&readGuess(mystery,trimmed);
   if(guess?.action==='hint'||guess?.action==='reveal')return mysteryClue(guess.action,trimmed);
   const playing=guess?.action==='guess'?mystery:null;
+  const teaching=!playing&&!coaching&&!localIntent&&explanation?.active&&explanation.lesson===studentState.today?explanation:null;
+  if(teaching&&trimmed===teachPrompt(teaching.card).stem.trim()){
+    addMessage('그 뒤에 네 생각을 한마디 더 붙여 볼까?','bot',{sproutMood:'curious'});
+    return scaffold('stem');
+  }
   if(!playing)leaveMystery();
-  const followUp=playing?'':followUpIntent(trimmed);
-  const dialogue=coaching?null:playing?{task:'mystery',lesson:studentState.today,kind:playing.kind}:conversationTask(localIntent,trimmed);
+  const followUp=playing||teaching?'':followUpIntent(trimmed);
+  const dialogue=coaching?null:teaching?{task:'teach',lesson:teaching.lesson,kind:teaching.card.kind}:playing?{task:'mystery',lesson:studentState.today,kind:playing.kind}:conversationTask(localIntent,trimmed);
   questionInFlight = true;
   const controller=new AbortController();
   questionController=controller;
@@ -877,7 +983,7 @@ async function onQuestion(question,buttonIntent='') {
   reportDemoActivity(coaching?'coachingPending':'thinking');
   const limit=setTimeout(()=>controller.abort(),15000);
   const sendButton = document.querySelector('.send-button'); sendButton.disabled = true;
-  if(!coaching)addMessage(trimmed, 'user');
+  const studentTurn=coaching?null:addMessage(trimmed, 'user');
   setSuggestions([]);
   const typing = addMessage(coaching?'다른 표현을 생각하고 있어…':playing?'단서랑 맞춰 보고 있어…':'수업 자료를 살펴보고 있어…', 'bot', { sproutMood: 'thinking' });
   typing.parentElement.classList.add('question-pending');
@@ -894,6 +1000,9 @@ async function onQuestion(question,buttonIntent='') {
     setMode(status);
     reportDemoActivity(generated?(data.continued?'solarFollow':'solar'):mode==='자료 검색'?'search':'noSource');
     const sources=data.sources||[];
+    if(teaching&&sources.length&&(generated||mode==='자료 검색')){
+      return reflect(teaching,studentTurn,generated?data:null,status);
+    }
     if(playing&&['Solar 답변','자료 검색','no-evidence'].includes(mode)){
       const clueLabel=mode==='자료 검색'&&data.reason!=='grounding-check'?status.replace('자료 검색','수업 단서'):'수업 단서';
       finishGuess(playing,guess,generated?data:null,generated?status:clueLabel);
@@ -937,6 +1046,7 @@ async function onQuestion(question,buttonIntent='') {
     if(questionController!==controller || !typing.isConnected)return;
     typing.parentElement.remove();
     if(coaching)return showCoaching(coaching);
+    if(teaching && error.status!==400)return reflect(teaching,studentTurn,null,'수업 단서 · 연결 확인 필요');
     if(playing && error.status!==400)return finishGuess(playing,guess,null,'수업 단서 · 연결 확인 필요');
     leaveMystery();
     const selected=lessons[dialogue.lesson-1];
@@ -995,6 +1105,8 @@ function handleIntent(intent, prompt = '') {
   if(questionInFlight)resetTopic();
   previousCoaching=false;
   markChatInteracted();
+  if(intent==='first-hint'){beginMystery(false);return mysteryClue('hint','힌트 보기');}
+  if(intent==='teach'||intent==='revise'||intent==='stem'||intent==='reason-clue')return scaffold(intent);
   if(intent==='mystery')return beginMystery();
   if(intent==='hint'||intent==='reveal')return mysteryClue(intent,prompt);
   leaveMystery();
@@ -1056,7 +1168,43 @@ function chartStudent(row){
       .map(({lesson,choiceIndex,correct,at})=>({lesson,choiceIndex,correct,at}))};
 }
 function chartStudents(){return (classroomRoster?.students||[]).map(chartStudent);}
-function renderClassAnalytics(){const panel=document.querySelector('#classAnalyticsPanel');if(!panel||panel.classList.contains('hidden')||!window.GreenCharts||!classroomRoster)return;window.GreenCharts.renderClass(panel,{lessons:chartLessons(),students:chartStudents(),selected:selectedRosterLesson(),onSelect:lesson=>{const select=document.querySelector('#classroomLesson');if(select){select.value=String(lesson);select.dispatchEvent(new Event('change'));}},onStudent:number=>openStudentDetail(Number(number)),onClose:()=>{panel.classList.add('hidden');const toggle=document.querySelector('#toggleClassAnalytics');if(toggle){toggle.textContent='학급 분석';toggle.setAttribute('aria-expanded','false');}document.querySelector('#classroomRoster')?.scrollIntoView({block:'nearest'});}});}
+// Uncustomised class rosters contain only the standard title and quiz.
+function insightMaterials(){
+  const source=classroomRoster?.materials;
+  if(!source)return lessons;
+  if(classroomRoster.materialsApplied===false&&source.length===DEFAULT_LESSONS.length&&
+    source.every((l,i)=>l.title===DEFAULT_LESSONS[i].title&&l.assessment?.question===DEFAULT_LESSONS[i].assessment.question))
+    return DEFAULT_LESSONS;
+  return source;
+}
+function renderClassAnalytics(){const panel=document.querySelector('#classAnalyticsPanel');if(!panel||panel.classList.contains('hidden')||!window.GreenCharts||!classroomRoster)return;
+  const students=chartStudents(),materials=insightMaterials(),selected=selectedRosterLesson();
+  const targetLesson=panel._planLesson||studentState.today;
+  const signature=JSON.stringify([activeClassRef,students,materials,selected,targetLesson]);
+  if(panel._snapshot===signature&&panel.querySelector('.insight-panel'))return;
+  panel._snapshot=signature;
+  window.GreenCharts.renderClass(panel,{lessons:chartLessons(),students,selected,onSelect:lesson=>{const select=document.querySelector('#classroomLesson');if(select){select.value=String(lesson);select.dispatchEvent(new Event('change'));}},onStudent:number=>openStudentDetail(Number(number)),onClose:()=>{panel.classList.add('hidden');const toggle=document.querySelector('#toggleClassAnalytics');if(toggle){toggle.textContent='학급 분석';toggle.setAttribute('aria-expanded','false');}document.querySelector('#classroomRoster')?.scrollIntoView({block:'nearest'});}});
+  const section=mountInsight(panel,{materials,students,selected:targetLesson,ref:activeClassRef,usePlan:plan=>{
+    const index=targetLesson-1,target=teacherDrafts[index];
+    if(!target||['title','keySentence','examples','goal'].some(k=>target[k]!==materials[index][k])){
+      showToast('현재 편집 자료와 학급 자료가 달라요. 먼저 차시 내용을 확인해 주세요.');return;
+    }
+    if(draftIsDirty(index)&&!confirm('저장하지 않은 활동과 다음 발문을 추천 내용으로 바꿀까요?'))return;
+    target.activity=plan.activity;target.nextPrompt=plan.prompt;
+    currentTeacherLesson=index;teacherEditTab='activity';currentTeacherPanel='materials';
+    renderTeacherPanel();document.querySelector('#edActivity')?.focus();
+    showToast('편집안에 넣었어요. 확인한 뒤 저장해 주세요.');
+  }});
+  const label=document.createElement('label'),pick=document.createElement('select');
+  label.className='plan-select';label.textContent='추천받을 수업';
+  materials.forEach((m,i)=>pick.append(new Option((i+1)+'차시 · '+m.title,String(i+1))));
+  pick.value=String(targetLesson);label.append(pick);
+  pick.onchange=()=>{
+    panel._planLesson=Number(pick.value);
+    renderClassAnalytics();panel.querySelector('.plan-select select')?.focus({preventScroll:true});
+  };
+  section.querySelector('.insight-top').after(label);
+}
 const DEMO_ALIASES={1:'솔방울',2:'민들레',3:'초록잎',4:'구름',5:'도토리',6:'새싹'};
 const demoAttemptBase=Date.now();
 const DEMO_ATTEMPT_SEEDS={
@@ -1174,7 +1322,7 @@ async function toggleStudentFollowup(number){
 // dialog alone for unrelated updates and while the teacher edits an alias.
 function detailSnapshot(row){
   const {help,attempts,reviewedLessons}=chartStudent(row);
-  return JSON.stringify([help,attempts,reviewedLessons,row.status,row.followup]);
+  return JSON.stringify([help,attempts,reviewedLessons,row.status,row.followup,classroomRoster.materialsAppliedAt,selectedRosterLesson()]);
 }
 function syncOpenDetail(){
   const dialog=document.querySelector('#classStudentDialog');
@@ -1194,7 +1342,7 @@ function syncOpenDetail(){
   const detail=document.querySelector('#studentDetailContent');
   const top=detail.scrollTop,outer=dialog.scrollTop;
   const active=document.activeElement;
-  const target=['[data-page="-1"]','[data-page="1"]','.detail-help button','[data-open-materials]','.followup-action']
+  const target=['[data-page="-1"]','[data-page="1"]','.detail-help button','[data-open-materials]','.followup-action','.evaluate-row select','.evaluate-row .insight-control','.insight-clear','.insight-top button']
     .find(selector=>active?.matches(selector));
   openStudentDetail(number,true,true);
   detail.scrollTop=top;dialog.scrollTop=outer;
@@ -1223,6 +1371,7 @@ function openStudentDetail(number,navigate=false,refresh=false){
    document.querySelector('#studentDetailContent').innerHTML=`<div id="studentLearningChart" class="student-learning-chart"></div><section class="detail-focus"><div class="detail-current-head"><span class="status-pill ${currentInfo.className}">${currentInfo.label}</span><strong>${lessonNumber}차시 · ${escapeHTML(selectedLesson.title)}</strong></div><div class="detail-question-answer"><p><b>문항</b>${escapeHTML(selectedLesson.assessment.question)}</p><p><b>${latest?'학생 답':'응답 상태'}</b>${answerLine}</p></div>${row.status==='supplement'?`<p class="detail-hint"><b>힌트</b>${escapeHTML(selectedLesson.assessment.hint)}</p>`:''}<p class="detail-prompt"><b>물어볼 말</b>${escapeHTML(prompt)}</p><div class="detail-actions"><button type="button" class="row-action" data-open-materials="${lessonNumber}">이 차시 자료 보기</button>${canFollowup?`<button class="row-action followup-action" type="button" data-toggle-followup="${number}">${row.followup?'보충 확인 취소':reviewTour&&detailList.length>1?'확인 후 다음 학생':'보충 확인 완료'}</button>`:''}</div><label class="detail-alias-edit">기기 별칭 (선택)<input id="detailAlias" maxlength="16" placeholder="예: 솔방울" value="${escapeHTML(alias)}"/></label><p class="detail-privacy-note">별칭은 이 교사 기기에만 저장돼요.</p></section><h3 class="history-title">1~5차시 기록</h3><div class="student-history">${historyRows}</div>`;
   if(window.GreenCharts)window.GreenCharts.renderStudent(document.querySelector('#studentLearningChart'),{
     lessons:materials.map((item,index)=>({id:index+1,title:item.title})),student:chartStudent(row),selected:lessonNumber});
+  mountInsight(document.querySelector('#studentLearningChart'),{materials:insightMaterials(),students:[chartStudent(row)],selected:lessonNumber,ref:activeClassRef,student:number});
   document.querySelector('#studentDetailContent').querySelector('[data-toggle-followup]')?.addEventListener('click',()=>toggleStudentFollowup(number));
   document.querySelector('#studentDetailContent').querySelector('[data-open-materials]')?.addEventListener('click',()=>{currentTeacherLesson=lessonNumber-1;teacherEditTab='core';currentTeacherPanel='materials';document.querySelector('#classStudentDialog').close();renderTeacherPanel();});
   document.querySelector('#detailAlias').addEventListener('change',event=>{const value=event.target.value.trim();if(hasPersonalInfo(value)){event.target.value=alias;showToast('실명·연락처 대신 기기에서만 알아볼 별칭을 적어 주세요.');return;}if(entry){entry.aliases||={};if(value)entry.aliases[String(number)]=value;else delete entry.aliases[String(number)];saveClassEntries();}else demoAliases[String(number)]=value;document.querySelector('#studentDetailTitle').textContent=`${String(number).padStart(2,'0')} ${value||`학생 ${String(number).padStart(2,'0')}`}`;renderClassroomList();});
@@ -1261,7 +1410,7 @@ async function createOrAddClassStudents(event){event.preventDefault();const erro
 async function applyMaterialsToClass(){const entry=activeClassEntry();if(!entry)return;const okay=window.confirm('현재 기기의 저장된 5차시 수업 자료와 퀴즈를 이 학급의 개인 링크에 적용할까요? 학생 별칭과 미저장 초안은 전송하지 않습니다.');if(!okay)return;try{const response=await classRequest(entry,'/materials',{method:'POST',body:JSON.stringify({lessons})});if(activeClassEntry()!==entry)return;await refreshClassroomRoster(true);classroomStatusMessage(`수업 자료 적용됨 · ${fmtRecent(response.at)}`,'online');showToast('저장된 수업 자료와 퀴즈를 학급 링크에 적용했어요.');}catch(error){showToast(error.message);}}
 async function loadLinkedStudent(token){
   try{const response=await fetch('/api/student/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})});const info=await response.json();if(!response.ok)throw new Error(info.error||'개인 링크를 확인하지 못했어요.');
-    resetTopic();summaryCursor=null;quizLessonIndex=null;
+    clearThinking();resetTopic();summaryCursor=null;quizLessonIndex=null;
     await switchLinkedPushAccount(token);if(linkedSessionToken&&linkedSessionToken!==token)garden.reset();linkedSessionToken=token;linkedSessionInfo=info;linkedHelpState=null;sessionStorage.removeItem('choroki-anonymous-progress-v1');notificationOptIn=sessionStorage.getItem('choroki-live-notification-opt-in')==='yes';document.querySelector('#chatMessages').replaceChildren();chatOpen=false;linkedAttemptId=null;currentLinkedLiveId=null;liveJoined=false;liveShareStatus=false;
     if(Array.isArray(info.lessons)&&info.lessons.length===5)lessons=info.lessons.map((lesson,index)=>({...structuredClone(DEFAULT_LESSONS[index]),...lesson,assessment:{...DEFAULT_LESSONS[index].assessment,...lesson.assessment,answer:-1,explanation:''}}));
     else lessons[info.quizLesson-1].assessment={...lessons[info.quizLesson-1].assessment,...info.quiz,answer:-1,explanation:''};
@@ -1331,8 +1480,9 @@ function bootDemoStudentWindow(){
     const example=document.createElement('button');
     example.type='button';example.id='askSolarExample';
     example.textContent='AI 예시 질문';
-    example.title=solarExample;
-    example.addEventListener('click',()=>onQuestion(solarExample));
+    const exampleQuestion=studentState.today===3&&hasFoodWeb(lessons[2])?solarExample:'오늘 수업에서 어떤 단서를 먼저 살펴볼까?';
+    example.title=exampleQuestion;
+    example.addEventListener('click',()=>onQuestion(exampleQuestion));
     document.querySelector('.chat-header').append(example);
   }
   ensureDemoStudentChannel();
@@ -1549,7 +1699,7 @@ function setDemoStudentStage(text,active){
   stage.classList.toggle('hidden',chatOpen||isDemoStudentEmbedded);document.querySelector('#demoStudentConnection').textContent=text;
   const button=document.querySelector('#demoStudentOpenChat');button?.classList.toggle('hidden',!active);
   const label=document.querySelector('#demoStudentLabel');if(label)label.textContent=`시연 학생 · ${demoStudentLabel(demoStudentNumber)}`;
-  document.querySelector('#chatHeadingName').textContent=`시연 학생 · ${demoStudentLabel(demoStudentNumber)}`;
+  document.querySelector('#chatHeadingName').textContent=(isDemoStudentEmbedded?'':'시연 학생 · ')+demoStudentLabel(demoStudentNumber);
   document.querySelector('#startLessonLabel').textContent=active?`${studentState.today}차시 수업에 참여해요`:'교사 수업 시작을 기다려요';
   if(isDemoStudentEmbedded){
     document.querySelector('#startChatButton').textContent='대화 열기';
@@ -1563,8 +1713,9 @@ function setDemoStudentStage(text,active){
   document.body.classList.add('demo-student-window');
 }
 function resetDemoStudentChat(){
-  garden.reset();document.querySelector('#activityDialog')?.close();document.querySelector('#sourceDialog')?.close();
+  garden.reset();clearThinking();document.querySelector('#activityDialog')?.close();document.querySelector('#sourceDialog')?.close();
   resetTopic();quizLessonIndex=null;summaryCursor=null;quizWaitingRetry=false;
+  chatInput.value='';chatInput.dispatchEvent(new Event('input'));
   document.querySelector('#chatMessages')?.replaceChildren();
   document.querySelector('#suggestedQuestions')?.replaceChildren();
   document.querySelector('#chatScreen')?.classList.remove('has-interacted','is-first-turn');
@@ -1935,7 +2086,10 @@ function canBuildLocalDraft(source,lessonNumber=currentTeacherLesson+1){if(!sour
 function renderAiDraftPreview(draft){
   const host=document.querySelector('#aiDraftPreview');host.replaceChildren();host.classList.remove('hidden');
   const sourceText=Array.isArray(draft.sources)?draft.sources.map(source=>typeof source==='string'?source:`[${source.id}] ${source.text}`).join('\n'):'';
-  const fields=[['차시 제목',draft.title],['배움 목표',draft.goal],['핵심 문장',draft.keySentence],['학생에게 쉬운 말',draft.studentLanguage],['예상 오개념',draft.misconceptions],['문항',draft.assessment.question],['보기',draft.assessment.options.map((option,index)=>`${index+1}. ${option}`).join('\n')],['정답 번호',String(draft.assessment.answer+1)],['힌트',draft.assessment.hint],['해설',draft.assessment.explanation],['보충 연습 문제',draft.supplementProblem],['다음 발문',draft.nextPrompt],['원문 근거',sourceText],['생성 방식',draft.origin||'Solar 초안 · 교사 검토 필요'],...(draft.reviewRequired?[['교사 검토','보기 또는 목표의 근거가 부족해요. 저장 전에 확인해 주세요.']]:[])];
+  const fields=[['차시 제목',draft.title],['배움 목표',draft.goal],['첫 관찰',draft.firstActivity],['수업 예시',draft.examples],['설명 활동',draft.activity],['핵심 문장',draft.keySentence],['학생에게 쉬운 말',draft.studentLanguage],['예상 오개념',draft.misconceptions],['문항',draft.assessment.question],['보기',draft.assessment.options.map((option,index)=>`${index+1}. ${option}`).join('\n')],['정답 번호',String(draft.assessment.answer+1)],['힌트',draft.assessment.hint],['해설',draft.assessment.explanation],['보충 연습 문제',draft.supplementProblem],['다음 발문',draft.nextPrompt],['원문 근거',sourceText],['생성 방식',draft.origin||'Solar 초안 · 교사 검토 필요'],...(draft.reviewRequired?[['교사 검토','보기 또는 목표의 근거가 부족해요. 저장 전에 확인해 주세요.']]:[])];
+  const opt=document.createElement('label');opt.className='draft-options';
+  const check=document.createElement('input');check.id='includeDraftActivities';check.type='checkbox';
+  opt.append(check,document.createTextNode('예시·첫 활동·수업 활동도 함께 바꾸기'));host.append(opt);
   for(const [label,value]of fields){const row=document.createElement('p');const title=document.createElement('strong');title.textContent=label+' · ';row.append(title,document.createTextNode(String(value||'')));host.append(row);}
 }
 async function requestAiLessonDraft(){
@@ -1959,6 +2113,12 @@ function applyAiLessonDraft(){
   if(!pendingAiLessonDraft)return;const draft=pendingAiLessonDraft;const snapshot=draft._request;if(snapshot&&(snapshot.generation!==aiDraftRequestGeneration||snapshot.lesson!==currentTeacherLesson+1||snapshot.title!==(teacherDrafts[currentTeacherLesson]?.title||'')||snapshot.source!==document.querySelector('#aiDraftSource').value.trim())){cancelAiLessonDraft();document.querySelector('#aiDraftStatus').textContent='차시·제목·원문이 바뀌어 오래된 초안을 적용하지 않았어요. 다시 생성해 주세요.';return;}readEditorIntoDraft();const target=teacherDrafts[currentTeacherLesson];
   for(const field of ['title','goal','keySentence','studentLanguage','misconceptions','supplementProblem','nextPrompt'])target[field]=draft[field];
   target.assessment={...target.assessment,...draft.assessment,options:[...draft.assessment.options]};
+  if(document.querySelector('#includeDraftActivities')?.checked){
+    for(const [field,id] of [['examples','edExamples'],['firstActivity','edFirst'],['activity','edActivity']]){
+      if(!draft[field])continue;
+      target[field]=draft[field];const input=document.getElementById(id);if(input)input.value=target[field];
+    }
+  }
   target.draftSources=draft.sources;
   if(draft.origin?.startsWith('AI 초안 · 일부'))target.reviewRequired=true;
   for(const [id,value]of [['edTitle',target.title],['edGoal',target.goal],['edKey',target.keySentence],['edStudentLanguage',target.studentLanguage],['edMisconceptions',target.misconceptions],['edSupplementProblem',target.supplementProblem],['edNextPrompt',target.nextPrompt],['edQuestion',target.assessment.question],['edHint',target.assessment.hint],['edExplain',target.assessment.explanation]]){const input=document.getElementById(id);if(input)input.value=value;}
@@ -2137,7 +2297,7 @@ function resetQuestionDraft(){
   draw.hidden=Boolean(chatInput.value);
 }
 draw.addEventListener('click',()=>{
-  if(questionInFlight||mystery||(chatInput.value&&chatInput.value!==questionDraft))return;
+  if(questionInFlight||mystery||explanation?.active||(chatInput.value&&chatInput.value!==questionDraft))return;
   const options=questionDrafts(lessons[studentState.today-1]);
   questionDraft=options[draftIndex++%options.length];
   chatInput.value=questionDraft;
@@ -2167,13 +2327,30 @@ document.querySelector('#questionForm').addEventListener('submit',event=>{event.
   onQuestion(question);});
 document.querySelector('#startChatCharacter').addEventListener('click',enterChat);document.querySelector('#startChatButton').addEventListener('click',enterChat);
 document.querySelector('#backStart').addEventListener('click',exitChat);
+document.querySelector('#suggestedQuestions').addEventListener('focusin',event=>{
+  const button=event.target.closest('.suggestion-chip');
+  if(!button||!button.matches(':focus-visible'))return;
+  const nav=event.currentTarget,box=nav.getBoundingClientRect(),r=button.getBoundingClientRect();
+  if(r.right>box.right-6)nav.scrollLeft+=r.right-box.right+6;
+  else if(r.left<box.left+6)nav.scrollLeft-=box.left-r.left+6;
+});
+const more=document.querySelector('#moreTools'), toolsPanel=document.querySelector('#chatTools');
+function toolsOpen(show){
+  more.setAttribute('aria-expanded',String(show));toolsPanel.classList.toggle('is-open',show);
+}
+more.addEventListener('click',()=>toolsOpen(!toolsPanel.classList.contains('is-open')));
+document.addEventListener('click',e=>{if(!more.contains(e.target))toolsOpen(false);});
+document.addEventListener('focusin',e=>{if(e.target!==more&&!toolsPanel.contains(e.target))toolsOpen(false);});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&toolsPanel.classList.contains('is-open')){toolsOpen(false);more.focus();}
+});
 document.querySelector('#openLessonDialog').addEventListener('click',openLessonPicker);
-document.querySelector('#applyLessonChange').addEventListener('click',()=>{resetTopic();renderStudent();persistSession();document.querySelector('#lessonDialog').close();if(chatOpen){addMessage(`수업을 ${studentState.today}차시 ‘${lessons[studentState.today-1].title}’로 바꿨어요. 놓친 내용부터 같이 볼까요?`,'bot');setSuggestions(initialSuggestions());}});
-document.querySelector('#newStart').addEventListener('click',()=>{garden.reset();resetTopic();sessionStorage.removeItem('choroki-anonymous-progress-v1');Object.assign(studentState,{today:3,last:1,quizPassed:false,joined:false,reflection:'',helpNote:''});quizLessonIndex=null;summaryCursor=null;document.querySelector('#chatMessages').replaceChildren();setSuggestions(initialSuggestions());renderStudent();exitChat();showToast('익명 진도를 새로 시작했어요. 선생님 자료는 그대로예요.');});
+document.querySelector('#applyLessonChange').addEventListener('click',()=>{resetTopic();markChatInteracted();renderStudent();persistSession();document.querySelector('#lessonDialog').close();if(chatOpen){addMessage(`수업을 ${studentState.today}차시 ‘${lessons[studentState.today-1].title}’로 바꿨어요. 놓친 내용부터 같이 볼까요?`,'bot');setSuggestions(initialSuggestions());}});
+document.querySelector('#newStart').addEventListener('click',()=>{garden.reset();clearThinking();resetTopic();chatInput.value='';chatInput.dispatchEvent(new Event('input'));sessionStorage.removeItem('choroki-anonymous-progress-v1');Object.assign(studentState,{today:3,last:1,quizPassed:false,joined:false,reflection:'',helpNote:''});quizLessonIndex=null;summaryCursor=null;document.querySelector('#chatMessages').replaceChildren();setSuggestions(initialSuggestions());renderStudent();exitChat();showToast('익명 진도를 새로 시작했어요. 선생님 자료는 그대로예요.');});
 document.querySelector('#openTeacher').addEventListener('click',showTeacher);document.querySelector('#openTeacherChat').addEventListener('click',showTeacher);document.querySelector('#backStudent').addEventListener('click',showStudent);
 document.querySelector('#copyDemoLink').addEventListener('click',copyDemoLink);
 document.querySelector('#joinLiveClass').addEventListener('click',joinLiveClass);document.querySelector('#shareLiveStatus').addEventListener('change',toggleLinkedLiveShare);document.querySelector('#enableLiveNotification').addEventListener('click',async()=>{await enableLiveNotifications();localPushSubscriptionExists=pushState==='enabled';});document.querySelector('#ackTeacherNudge').addEventListener('click',acknowledgeTeacherNudge);
-document.querySelector('#studentHelpPanel').addEventListener('click',event=>{if(event.target.closest('#studentHelpToggle')){helpChoicesExpanded=!helpChoicesExpanded;updateStudentHelpPanel();return;}const button=event.target.closest('[data-help-reason]');if(button)requestStudentHelp(button.dataset.helpReason);});
+document.querySelector('#studentHelpPanel').addEventListener('click',event=>{if(event.target.closest('#studentHelpToggle')){helpChoicesExpanded=!helpChoicesExpanded;updateStudentHelpPanel();return;}const button=event.target.closest('[data-help-reason]');if(button){requestStudentHelp(button.dataset.helpReason);document.querySelector('#studentHelpToggle').focus({preventScroll:true});}});
 document.querySelectorAll('.teacher-tab').forEach(tab=>tab.addEventListener('click',()=>{currentTeacherPanel=tab.dataset.panel;renderTeacherPanel();}));
 document.querySelectorAll('[data-main-panel]').forEach(tab=>tab.addEventListener('click',()=>{currentTeacherPanel=tab.dataset.mainPanel;renderTeacherPanel();}));
 document.querySelectorAll('.teacher-menu [data-panel-link]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.teacher-menu').forEach(menu=>menu.open=false);currentTeacherPanel=button.dataset.panelLink;renderTeacherPanel();}));

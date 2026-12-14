@@ -74,3 +74,44 @@ test('망설이는 말투와 존댓말도 짧은 추측으로 받되 부정과 �
   for(const said of ['개구리가 아닌 것 같아요','뱀 같은데 왜 아니야?', '개구리가 뭘 먹나요?', '힌트 말고 답을 알려줘'])
     assert.equal(readGuess(frog,said),null,said);
 });
+
+test('다섯 차시의 모든 카드에서 설명 질문과 첫말은 학생이 이어 쓰고, 교재 밖의 발문은 채택하지 않는다',async()=>{
+  const {teachPrompt}=await import('./mystery.js');
+  assert.equal(teachPrompt(null),null);
+  assert.equal(teachPrompt({kind:'constructor'}),null);
+  const kinds=new Set();
+  for(const lesson of lessons)for(const card of lessonMysteries(lesson)){
+    const {question,stem,hint}=teachPrompt(card);
+    assert.match(question,/\?$/u,card.kind);
+    assert.match(stem,/\S\s$/u,card.kind);
+    assert.ok(hint.trim()&&hint!==question&&hint!==card.why,card.kind);
+    const turn=planDialogue({dialogue:{task:'teach',lesson:lesson.index,kind:card.kind,prompt:'외부 발문'},
+      question:'잘 모르겠어요',lessons,ranked:[],allowed:yes,checkReply:yes});
+    assert.equal(turn?.task,'teach',card.kind);
+    assert.ok(turn.guide.includes(question));
+    assert.doesNotMatch(turn.guide,/외부 발문/);
+    assert.ok(turn.sources.every(s=>s.lessonIndex===lesson.index));
+    kinds.add(card.kind);
+  }
+  assert.equal(kinds.size,11);
+});
+
+test('추리 중에는 그림과 대체 텍스트, 오답 피드백에 답을 표시하지 않는다',async()=>{
+  const {clueTrail}=await import('./mystery-art.js');
+  for(const lesson of lessons)for(const card of lessonMysteries(lesson)){
+    const hidden=clueTrail(card);
+    assert.ok(!hidden.includes(card.answer),card.kind);
+    if(['frog','hopper'].includes(card.kind)){
+      assert.match(hidden,/aria-label="[^"]*빈칸/u);
+      assert.ok(clueTrail(card,true).includes(card.answer));
+    }else assert.ok(hidden.includes(mysteryArt(card.kind,false)),card.kind);
+    const question='흙 같은데요?';
+    const turn=planDialogue({dialogue:{task:'mystery',lesson:lesson.index,kind:card.kind},
+      question,lessons,ranked:[],allowed:yes,checkReply:yes});
+    assert.equal(turn.guess.found,false);
+    for(const word of [card.answer,...card.also]){
+      const leak=JSON.stringify({answer:word.split('').join('·')+'를 생각해 봐.',references:[1]});
+      assert.equal(readDialogue(leak,turn,question,yes,yes,lessons),null,card.kind);
+    }
+  }
+});

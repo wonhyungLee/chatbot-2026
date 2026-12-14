@@ -4,6 +4,6 @@ import { copyFile, mkdir, rm } from 'node:fs/promises';
 await mkdir('dist', { recursive: true });
 // An incremental build may still contain the retired standalone view.
 for (const old of ['stage.css', 'stage.js']) await rm('dist/' + old, { force:true });
-for (const file of ['index.html', 'app.js', 'garden.js', 'sprout-art.js', 'studio.css', 'sprout-art.css', 'forest.svg', 'classroom.js','mystery.js','mystery-art.js','canopy.js', 'green-charts.js', 'lesson-draft.js', 'coaching.js', 'styles.css', 'service-worker.js']) {
+for (const file of ['index.html', 'app.js', 'garden.js', 'sprout-art.js', 'studio.css','woodland.css','insights.js', 'sprout-art.css', 'forest.svg', 'classroom.js','mystery.js','mystery-art.js','canopy.js', 'green-charts.js', 'lesson-draft.js', 'coaching.js', 'styles.css', 'service-worker.js']) {
   await copyFile(file, 'dist/' + file);
 }

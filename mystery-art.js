@@ -72,3 +72,26 @@ export function mysteryArt(kind, revealed=false){
   const picture=revealed ? scenes.get(kind) : null;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 126 82" aria-hidden="true" focusable="false" stroke-linejoin="round" stroke-linecap="round">${meadow}<g class="mystery-subject">${picture || mystery}</g>${leaves}</svg>`;
 }
+
+// Diagram labels and directions live together. Never include a hidden answer
+// in the accessibility tree or a concealed image.
+const caterpillar=line('#97653d',2.6,'M74 24l-7-13m14 13 6-13')+
+  dot(67,11,3,'#ff9259')+dot(87,11,3,'#ff9259')+
+  [0,1,2,3].map((i)=>dot(36+i*11,48+3*Math.cos(i*2),11,i%2?'#f2a337':'#ffce52')+
+    oval(34+i*11,59+2*Math.cos(i*2),4,3,'#9e663f')).join('')+
+  dot(78,35,18,'#ffae46')+dot(79,32,16,'#ffda74')+face(79,32,1)+line('white',2.6,'M69 26l4-4');
+scenes.set('caterpillar',caterpillar);
+const pathArrow='<svg viewBox="0 0 40 18" aria-hidden="true"><path d="M2 9h34m-8-7 8 7-8 7" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+export function clueTrail(card,shown=false){
+  const middle=[shown?card.kind:'',shown?card.answer:'누구일까?'];
+  const node=([kind,name])=>'<span class="trail-stop">'+mysteryArt(kind,Boolean(kind))+'<b>'+name+'</b></span>';
+  const frog=card.kind==='frog',hopper=card.kind==='hopper';
+  if(!frog&&!hopper)return '<span class="single-clue">'+mysteryArt(card.kind,shown)+'</span>';
+  const left=frog?['hopper','메뚜기']:['grass','풀'];
+  const right=frog?['caterpillar','애벌레']:['frog','개구리'];
+  const description=frog?'메뚜기와 애벌레에서 '+(shown?'개구리':'같은 빈칸')+'로 화살표 두 개가 모여요.':
+    '풀에서 '+(shown?'메뚜기':'빈칸')+'로, 거기서 다시 개구리로 화살표가 이어져요.';
+  return '<span class="clue-trail" role="img" aria-label="'+description+'">'+node(left)+
+    '<span class="trail-arrow">'+pathArrow+'</span>'+node(middle)+
+    '<span class="trail-arrow'+(frog?' back':'')+'">'+pathArrow+'</span>'+node(right)+'</span>';
+}

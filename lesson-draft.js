@@ -42,8 +42,37 @@ function foodWebDraft(web, title, origin, lessonNumber) {
   }};
 }
 
+// Keep examples verbatim, within the student payload's 350-character limit.
+// A prompt, rejected claim or link is not a worked example.
+export function lessonSequence(sentences,keySentence){
+  const usable=sentences.filter(s=>s.length<=350&&!/[?？]|틀린|잘못|오개념|오류|아니|않|정답|지시문|https?:|www\.|<[^>]+>/iu.test(s));
+  const examples=usable.find(s=>s.includes('→'))||
+    usable.find(s=>s!==keySentence&&/예를|예시|연못|숲|나무|먹|햇빛|수련|생물|관계|환경|쓰레기/u.test(s))||
+    usable.find(s=>s===keySentence)||usable[0]||'';
+  if(usable.some(definesFoodWeb))return {
+    examples,
+    firstActivity:'먹이그물을 설명한 문장에서 먹이사슬이 어떻게 이어지는지 찾아 표시해요.',
+    activity:'먹이사슬 한 줄과 먹이그물의 차이를 짝에게 설명하고, 서로 근거로 고른 말을 비교해요.'
+  };
+  if(usable.some(s=>/화살표.*먹히는.*먹는/u.test(s)))return {
+    examples,
+    firstActivity:'화살표의 출발점과 끝을 알려 주는 말을 찾아 각각 짚어 봐요.',
+    activity:'짝과 함께 먹히는 쪽과 먹는 쪽을 손으로 가리키고, 화살표의 방향을 고른 까닭을 설명해요.'
+  };
+  return {
+    examples,
+    firstActivity:'핵심 문장을 읽고 가장 중요하다고 생각하는 낱말 하나에 표시해요.',
+    activity:'그 낱말을 고른 까닭을 짝에게 말하고, 서로 고른 근거를 비교해요.'
+  };
+}
+
 // 교사 편집기와 서버가 같은 근거와 문항을 사용한다. 서버에서는 검증된 인용문만 넘긴다.
-export function sourceDraft(source,lessonNumber,title,{allowSingle=false}={}){
+export function sourceDraft(source,lessonNumber,title,options={}){
+  const draft=sourceQuizDraft(source,lessonNumber,title,options);
+  return {...draft,...lessonSequence(draft.sources,draft.keySentence)};
+}
+
+function sourceQuizDraft(source,lessonNumber,title,{allowSingle=false}={}){
   const sentences=[...new Set(source.split(/(?<=[.!?。！？])\s+|\n+/u).map(s=>s.trim()).filter(Boolean))]
     .filter(s=>s.length>=8&&s.length<=360);
   if(sentences.length<(allowSingle?1:2))throw new Error('서로 다른 문장 두 개 이상을 붙여 주세요. 문장이 길면 마침표로 나눠 주세요.');
@@ -89,7 +118,7 @@ export function sourceDraft(source,lessonNumber,title,{allowSingle=false}={}){
       return {
         title,origin,keySentence:core,studentLanguage:core,
         goal:'자료에서 핵심 낱말을 찾아 그 뜻을 문장으로 설명할 수 있어요.',
-        misconceptions:'검토 필요 · 학생들이 헷갈리기 쉬운 낱말을 확인해 주세요.',
+        misconceptions:'자료에 함께 나온 ‘'+answer+'’와 ‘'+others[0]+'’를 헷갈릴 수 있어요. 각각 어느 문맥에 쓰였는지 확인해요.',
         assessment:{question:`${prompt} ${cloze}`,options,answer:index,hint,explanation:core},
         supplementProblem:'빈칸에 맞는 낱말을 넣고 완성한 문장을 읽어 볼까요?',
         nextPrompt:'이 문장이 뜻하는 내용을 친구에게 내 말로 설명해 볼까요?',

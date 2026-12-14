@@ -160,3 +160,45 @@ test('낱말 보기가 부족하면 원문에 있는 관계를 이용해 세 가
   assert.equal(explanation,source);
   assert.doesNotMatch(JSON.stringify(draft),/화살표|수초|달팽이|물고기/);
 });
+
+test('원문 기본 초안의 예시는 인용 안에 있고 관찰과 근거 설명은 다른 활동이다',()=>{
+  for(const source of [pond,webQuote,'연못에 있는 수련은 햇빛을 받아 자라요. 수련은 생물 요소이고 햇빛은 비생물 요소예요.']){
+    const draft=sourceDraft(source,3,'과학',{allowSingle:true});
+    assert.ok(draft.sources.includes(draft.examples));
+    assert.ok(draft.examples.length<=350);
+    assert.match(draft.firstActivity,/표시|짚어/);
+    assert.match(draft.activity,/짝/);
+    assert.notEqual(draft.firstActivity,draft.activity);
+    assert.ok((draft.firstActivity+'\n'+draft.activity).length<=265);
+  }
+});
+
+test('교사가 선택한 경우에만 예시와 두 활동을 편집 초안에 반영하고 저장본은 유지한다',()=>{
+  const fields=[['examples','edExamples'],['firstActivity','edFirst'],['activity','edActivity']];
+  for(const checked of [false,true]){
+    const ctx=editor();
+    const draft=ctx.localSourceDraft(pond,1);
+    const original={examples:'원래 예시',firstActivity:'기존 관찰',activity:'기존 활동'};
+    Object.assign(ctx.teacherDrafts[0],original);
+    Object.assign(ctx.lessons[0],original);
+    for(const [field,id] of fields)ctx.field('#'+id).value=original[field];
+    ctx.field('#includeDraftActivities').checked=checked;
+    ctx.pendingAiLessonDraft=draft;
+    ctx.applyAiLessonDraft();
+    for(const [field,id] of fields){
+      const expected=checked?draft[field]:original[field];
+      assert.equal(ctx.teacherDrafts[0][field],expected);
+      assert.equal(ctx.field('#'+id).value,expected);
+      assert.equal(ctx.lessons[0][field],original[field]);
+    }
+    assert.equal(ctx.teacherDrafts[0].assessment.question,draft.assessment.question);
+  }
+});
+
+test('활동을 함께 반영해도 인용 가능한 예시가 없으면 교사의 예시를 지우지 않는다',()=>{
+  const ctx=editor();
+  ctx.field('#includeDraftActivities').checked=true;
+  ctx.pendingAiLessonDraft={...ctx.localSourceDraft(pond,1),examples:''};
+  ctx.applyAiLessonDraft();
+  assert.equal(ctx.teacherDrafts[0].examples,'원래 예시');
+});
