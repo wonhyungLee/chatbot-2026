@@ -373,7 +373,7 @@ test('실제 학급은 키로 격리되고 학생 링크는 자기 퀴즈 응답
     const publicFile=await request('/.private-data/classes.json');
     assert.equal(publicFile.status,403);
     for (const filename of ['server.mjs','server.test.mjs','package-lock.json']) assert.equal((await request('/'+filename)).status,404);
-    for (const filename of ['app.js','lesson-draft.js','index.html','green-charts.js','service-worker.js','styles.css']) assert.equal((await request('/'+filename)).status,200);
+    for (const filename of ['app.js','coaching.js','lesson-draft.js','index.html','green-charts.js','service-worker.js','styles.css']) assert.equal((await request('/'+filename)).status,200);
     const stored=await readFile(storePath,'utf8');
     assert.equal(stored.includes(firstCredentials.managementKey),false);
     assert.equal(stored.includes(firstCredentials.students[0].token),false);

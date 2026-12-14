@@ -1,4 +1,5 @@
 import { sourceDraft } from './lesson-draft.js';
+import { coachingSignal, coachingPlan, withoutSelfLabel } from './coaching.js';
 
 const DEFAULT_LESSONS = [
   {
@@ -157,6 +158,7 @@ let solarReady = false;
 let questionInFlight = false;
 let questionController = null;
 let lastTopic = '';
+let previousCoaching = false;
 const solarExample='개구리가 메뚜기와 애벌레를 둘 다 먹으면 왜 먹이사슬 한 줄로는 부족해? 화살표로 보여 줘.';
 const studentState = { today: 3, last: 1, quizPassed: false, joined: false, reflection: '', helpNote: '' };
 teacherDrafts = lessons.map(lesson => structuredClone(lesson));
@@ -185,7 +187,7 @@ function chooseQuizLesson() { if(isDemoStudentWindow)return Math.max(0,studentSt
 function persistSession() { if(isDemoStudentWindow)return; sessionStorage.setItem('choroki-anonymous-progress-v1', JSON.stringify({ today: studentState.today, last: studentState.last, quizPassed: studentState.quizPassed, joined: studentState.joined, reflection: studentState.reflection, helpNote: studentState.helpNote })); }
 function restoreSession() { const saved = safeParse(sessionStorage.getItem('choroki-anonymous-progress-v1'), null); if (saved) Object.assign(studentState, saved); if (studentState.last >= studentState.today) studentState.last = Math.max(0, studentState.today - 1); }
 function showToast(message) { const prior = document.querySelector('.toast'); prior?.remove(); const toast = document.createElement('div'); toast.className = 'toast'; toast.textContent = message; document.body.append(toast); setTimeout(() => toast.remove(), 2500); }
-function setMode(mode) { const badge = document.querySelector('#answerMode'); badge.className = 'mode-badge chat-mode'; if (mode==='Solar 답변') badge.classList.add('solar'); else if (mode.includes('검색')) badge.classList.add('search'); else badge.classList.add('offline'); badge.textContent = mode; }
+function setMode(mode) { const badge = document.querySelector('#answerMode'); badge.className = 'mode-badge chat-mode'; if (mode.startsWith('Solar ')) badge.classList.add('solar'); else if (mode.includes('검색')) badge.classList.add('search'); else badge.classList.add('offline'); badge.textContent = mode; }
 
 function sourceHtml(index, label = '자료 원문 보기') { return `<button type="button" class="source-link" data-open-source="${index}">${escapeHTML(label)}</button>`; }
 const SOURCE_FIELD_LABELS = { goal: '배움 목표', keySentence: '핵심 문장', examples: '예시와 설명', activity: '수업 활동', assessment: '확인 문항', curriculum: '교육과정 안내' };
@@ -502,6 +504,7 @@ async function gradeQuiz(selected, bubble) {
     demoStudentChannel?.postMessage({type:'demo-quiz-answer',sessionId:demoStudentSessionId,studentNumber:demoStudentNumber,clientId:demoStudentClientId,lesson:quizLessonIndex+1,choiceIndex:selected});
   }
   if (correct) {
+    quizWaitingRetry=false;
     choices.forEach((button,index)=>{if(index===selected)button.classList.add('correct');});
     const cleanExplanation = removePositivePrefix(explanation);
     bubble.querySelectorAll('.quiz-hint,.quiz-retry,.source-link').forEach(node => node.remove());
@@ -629,6 +632,7 @@ function followUpIntent(text){
 }
 function resetTopic(){
   lastTopic='';
+  previousCoaching=false;
   questionController?.abort();
   questionController=null;
   questionInFlight=false;
@@ -637,8 +641,9 @@ function resetTopic(){
   if(example)example.disabled=false;
   document.querySelector('.question-pending')?.remove();
 }
-async function askMaterial(question,followUp,signal) {
-  const response = await fetch('/api/answer', { method: 'POST', headers: { 'content-type': 'application/json' }, signal, body: JSON.stringify({ question, followUp, lessons: lessonPayload(), ...(linkedSessionToken?{studentToken:linkedSessionToken}:{}) }) });
+async function askMaterial(question,followUp,signal,coaching) {
+  const payload=coaching ? {coaching} : {question,followUp,lessons:lessonPayload(),...(linkedSessionToken?{studentToken:linkedSessionToken}:{})};
+  const response = await fetch('/api/answer', { method: 'POST', headers: { 'content-type': 'application/json' }, signal, body: JSON.stringify(payload) });
   const data = await response.json();
   if (!response.ok) {
     const error=new Error('수업 자료 요청 실패');
@@ -647,21 +652,64 @@ async function askMaterial(question,followUp,signal) {
   }
   return data;
 }
+function showCoaching(signal, result) {
+  const plan=coachingPlan(signal);
+  const generated=result?.mode==='Solar 표현 도움' && Boolean(result.answer);
+  const mode=generated?'Solar 표현 도움':'표현 도움 · 기본 안내';
+  setMode(mode);
+  const bubble=addMessage(generated?result.answer:plan.answer,'bot',{mode,sproutMood:'comfort'});
+  bubble.classList.add('coaching-reply');
+  if(generated)bubble.classList.add('solar-reply');
+  reportDemoActivity(generated?'coachingSolar':'coachingLocal');
+  const suggestions=[];
+  if(signal.kind==='hurt'){
+    const panel=document.querySelector('#studentHelpPanel');
+    if(!panel.classList.contains('hidden')) suggestions.push({label:'도움 요청 열기',intent:'show-help'});
+  }else{
+    const intent=classifyLocalIntent(plan.question);
+    suggestions.push(intent?{label:plan.question,intent}:{label:plan.question,question:plan.question});
+    if(quizWaitingRetry && document.querySelector('.adaptive-review-button:enabled')){
+      suggestions.unshift({label:'다른 예로 연습하기',intent:'resume-practice'});
+    }else if(signal.topic!=='quiz')suggestions.push({label:'퀴즈 내 줘',intent:'quiz'});
+  }
+  suggestions.push({label:'직접 다시 쓰기',intent:'prompt'});
+  setSuggestions(suggestions);
+  scrollChatToLatest();
+}
 async function onQuestion(question) {
   const trimmed = question.trim(); if (!trimmed) return;
   if (questionInFlight) return;
-  if (hasPersonalInfo(trimmed)) { addMessage('개인정보가 들어 있어 보내지 않았어. 이름이나 연락처를 지우고 다시 질문해 줘!', 'bot'); return; }
+  if (hasPersonalInfo(withoutSelfLabel(trimmed))) { addMessage('개인정보가 들어 있어 보내지 않았어. 이름이나 연락처를 지우고 다시 질문해 줘!', 'bot'); return; }
   if (trimmed.length > 280) { addMessage('질문을 조금 짧게 줄여서 보내 줘. 280자 안에서 도와줄게!', 'bot'); return; }
-  if(linkedSessionToken){try{const guard=await privateGuardCheck(trimmed);if(guard.blocked){markChatInteracted();addMessage(trimmed,'user');addMessage(guard.message,'bot',{mode:'수업 주제로 안내'});setSuggestions([{label:'지난 시간에 뭐 배웠어?',intent:'summary'},{label:'오늘은 뭐 해?',intent:'goal'}]);return;}}catch{setLinkedStatus('수업 안전 확인 연결이 끊겼어요. 자료 근거가 있는 질문만 계속할 수 있어요.',true);return;}}
+  const coaching=coachingSignal(trimmed,lastTopic,previousCoaching);
+  // A student sharing a difficulty never needs to wait for a network check.
+  // For coaching, only the predefined codes go to the server. Keep the
+  // original live guard for instructions and for ordinary classroom questions.
+  if(linkedSessionToken && (!coaching || containsUnsafeLessonInstruction(trimmed))){
+    try{
+      const guard=await privateGuardCheck(trimmed);
+      if(guard.blocked){
+        markChatInteracted();
+        if(!coaching)addMessage(trimmed,'user');
+        addMessage(guard.message,'bot',{mode:'수업 주제로 안내'});
+        setSuggestions([{label:'지난 시간에 뭐 배웠어?',intent:'summary'},{label:'오늘은 뭐 해?',intent:'goal'}]);
+        return;
+      }
+    }catch{setLinkedStatus('수업 안전 확인 연결이 끊겼어요. 자료 근거가 있는 질문만 계속할 수 있어요.',true);return;}
+  }
   if (containsUnsafeLessonInstruction(trimmed)) { addMessage('수업 자료와 관련된 질문만 도와줄 수 있어. 생태계에서 궁금한 점을 물어봐 줘!', 'bot'); return; }
   markChatInteracted();
-  const localIntent = classifyLocalIntent(trimmed);
+  const plan=coachingPlan(coaching);
+  previousCoaching=Boolean(plan && !plan.local);
+  const popup=isDemoStudentWindow && !isDemoStudentEmbedded;
+  if(coaching && (plan.local || popup))return showCoaching(coaching);
+  const localIntent = !coaching && classifyLocalIntent(trimmed);
   if (localIntent === 'summary') { onLastSummary(trimmed); return; }
   if (localIntent === 'goal') { onGoal(trimmed); return; }
   if (localIntent === 'quiz') { startQuiz(trimmed); return; }
   if (localIntent === 'activity') { launchActivity(trimmed); return; }
   if (localIntent === 'activity-preview') { showActivityPreview(trimmed); return; }
-  if (isClearlyOffTopic(trimmed)) {
+  if (!coaching && isClearlyOffTopic(trimmed)) {
     addMessage(trimmed, 'user');
     addMessage('나는 생태계와 환경 수업을 돕는 초록이야. 놓친 수업이나 오늘 배울 내용, 생물 사이의 관계를 물어봐 줘!', 'bot', { mode: '수업 주제로 안내' });
     setMode('수업 주제로 안내'); return;
@@ -669,13 +717,13 @@ async function onQuestion(question) {
   const followUp=followUpIntent(trimmed);
   const topic=followUp?lastTopic:trimmed;
   const scopeWords = /(생태|생물|동물|식물|과학|먹이|사슬|그물|환경|연못|숲|개구리|메뚜기|애벌레|뱀|풀|차시|수업|목표|활동|퀴즈|관계|화살표|공기|햇빛|흙|물고기|지렁이|나무|서식지|오염|쓰레기|보전|보호|도롱뇽|수련|버섯|물은|물도)/u;
-  if (!topic || !scopeWords.test(normalizePrompt(topic))) {
+  if (!coaching && (!topic || !scopeWords.test(normalizePrompt(topic)))) {
     addMessage(trimmed, 'user');
     addMessage(followUp?'어떤 부분이 궁금해? 아래에서 한 가지 골라 봐.':'나는 생태계와 환경 수업을 돕는 초록이야. 수업 자료에서 궁금한 내용을 물어봐 줘!', 'bot', { mode: '수업 주제로 안내' });
     setSuggestions([{label:'화살표의 뜻',question:'먹이사슬에서 화살표는 무슨 뜻이야?'},{label:'먹이그물이 뭐야?',question:'먹이그물이 뭐야?'},{label:'퀴즈 내 줘',intent:'quiz'}]);
     setMode('수업 주제로 안내'); return;
   }
-  if(isDemoStudentWindow && !isDemoStudentEmbedded){
+  if(popup){
     addMessage(trimmed,'user');const results=localSearch(topic);
     if(results.length)lastTopic=topic;
     if(results.length){addMessage(`자료에서 찾았어요. ${results[0].sentence}`,'bot',{sources:results,mode:'시연 자료 검색',...(results.length>1?{details:{label:'자세히 보기',text:results.slice(1).map(item=>item.sentence).join('\n')}}:{})});setMode('시연 자료 검색');}
@@ -687,16 +735,17 @@ async function onQuestion(question) {
   questionController=controller;
   const example=document.querySelector('#askSolarExample');
   if(example)example.disabled=true;
-  reportDemoActivity('thinking');
+  reportDemoActivity(coaching?'coachingPending':'thinking');
   const limit=setTimeout(()=>controller.abort(),15000);
   const sendButton = document.querySelector('.send-button'); sendButton.disabled = true;
-  addMessage(trimmed, 'user');
-  const typing = addMessage('수업 자료를 찾아보고 있어요…', 'bot', { sproutMood: 'thinking' });
+  if(!coaching)addMessage(trimmed, 'user');
+  const typing = addMessage(coaching?'다른 말로 어떻게 표현할지 생각하고 있어…':'수업 자료를 찾아보고 있어요…', 'bot', { sproutMood: 'thinking' });
   typing.parentElement.classList.add('question-pending');
   try {
-    const data = await askMaterial(topic,followUp,controller.signal);
+    const data = await askMaterial(topic,followUp,controller.signal,coaching);
     if(questionController!==controller || !typing.isConnected)return;
     typing.parentElement.remove();
+    if(coaching)return showCoaching(coaching,data);
     const mode=data.mode;
     const generated=mode==='Solar 답변';
     const labels={'truncated':'자료 검색 · 답변 길이 제한','solar-error':'자료 검색 · Solar 연결 지연 또는 실패','grounding-check':'자료 검색 · 원문으로 확인','not-configured':'자료 검색 · Solar 미설정','concurrency-limit':'자료 검색 · 질문이 몰렸어요'};
@@ -740,6 +789,7 @@ async function onQuestion(question) {
   } catch(error) {
     if(questionController!==controller || !typing.isConnected)return;
     typing.parentElement.remove();
+    if(coaching)return showCoaching(coaching);
     const results=error.status===400?[]:localSearch(topic);
     const label=error.status===429?'질문이 몰렸어요':error.status===400?'질문 확인 필요':'연결 확인 필요';
     reportDemoActivity(results.length?'search':'noSource');
@@ -795,7 +845,14 @@ async function submitDiagnosticAnswer(lessonNumber,choiceIndex,bubble){
 }
 function handleIntent(intent, prompt = '') {
   if(questionInFlight)resetTopic();
+  previousCoaching=false;
   markChatInteracted();
+  if(intent==='show-help'){helpChoicesExpanded=true;updateStudentHelpPanel();document.querySelector('#studentHelpToggle').focus();return;}
+  if(intent==='resume-practice'){
+    const practice=[...document.querySelectorAll('.adaptive-review-button:enabled')].at(-1);
+    if(!practice)return startQuiz();
+    setSuggestions([]);practice.click();return;
+  }
   if (intent === 'summary') return onLastSummary(prompt || '지난 시간에 뭐 배웠어?');
   if (intent === 'next-summary') return onLastSummary(prompt || '다음 복습', true);
   if (intent === 'goal') return onGoal(prompt || '오늘은 뭐 해?');
@@ -1098,6 +1155,9 @@ const demoActivityTips = new Map([
   ['practiced','연습을 마쳤어요. 본 퀴즈에 다시 답하면 교사 화면에 반영돼요.'],
   ['review','연습 해설을 보고 본 퀴즈를 다시 풀 수 있어요. 연습은 집계에서 제외해요.'],
   ['thinking','수업 자료를 확인하고 있어요. 학생의 질문 내용은 명단에 표시하지 않아요.'],
+  ['coachingPending','거친 말 대신 필요한 도움을 어떻게 요청할지 함께 생각하고 있어요.'],
+  ['coachingSolar','Solar가 상황에 맞는 표현을 제안했어요. 학생은 아래 질문을 고르거나 직접 다시 쓸 수 있어요.'],
+  ['coachingLocal','학생이 마음을 표현하고 도움을 구할 수 있도록 기본 안내를 보여 주고 있어요.'],
   ['solar','‘Solar 답변’과 함께 표시된 차시 원문을 열어 학생과 설명의 근거를 확인할 수 있어요.'],
   ['search','‘자료 검색’은 수업 자료에서 찾은 원문을 보여 줘요.'],
   ['noSource','자료에서 근거를 찾기 어려우면 수업 주제에 맞는 질문을 다시 골라 주세요.'],

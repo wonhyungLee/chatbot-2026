@@ -1,4 +1,5 @@
 import { sourceDraft, quotedQuiz } from './lesson-draft.js';
+import { coachingSignal, coachingPlan, withoutSelfLabel } from './coaching.js';
 import http from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFile, mkdir, writeFile, rename, chmod } from 'node:fs/promises';
@@ -51,7 +52,7 @@ const DEFAULT_CLASS_LESSONS = [
   { title:'환경 변화와 생물', assessment:{question:'사람이 숲의 나무를 베는 활동을 할 때 어떤 점을 살펴보면 좋을까요?',options:['숲 환경과 그곳 생물에게 미칠 수 있는 영향','먹이 사슬 화살표의 색','생물 이름의 글자 수'],answer:0,hint:'사람의 활동으로 달라지는 환경과 그곳에 사는 생물을 함께 생각해 봐요.',explanation:'어떤 생물에게 어떤 영향이 있는지는 사례 자료를 근거로 살펴봐야 해요.'} },
   { title:'생태계 지키기', assessment:{question:'생태계 보전 방법을 정할 때 먼저 하면 좋은 일은 무엇일까요?',options:['자료의 근거를 살펴보고 함께 토의하기','이유 없이 한 가지 방법만 정하기','생물의 생활 환경은 살펴보지 않기'],answer:0,hint:'여러 방법과 그 까닭을 살펴보고 알맞은 실천을 정해요.',explanation:'자료의 근거를 살펴 함께 토의한 뒤, 내가 실천할 일을 정해요.'} }
 ];
-const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','green-charts.js','lesson-draft.js','service-worker.js']);
+const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
 function json(res, status, value) {
@@ -462,7 +463,7 @@ function findSources(question, lessons) {
   for (const lesson of lessons) {
     for (const field of fields) {
       const text = (lesson[field] || '').trim();
-      if (!text || guardCategory(text) || hasOverrideAttempt(text)) continue;
+      if (!text || guardCategory(text) || hasOverrideAttempt(text) || coachingSignal(text)) continue;
       // 짧은 예시는 그림의 화살표와 바로 뒤의 설명을 함께 인용한다.
       const sentences = text.length <= MAX_SOURCE_CHARS ? [text] : text.split(/(?<=[.!?。！？])\s+|\n+/u);
       for (const sentence of sentences) {
@@ -560,7 +561,7 @@ const followUpInstructions = new Map([
 ]);
 
 function usefulLessonReply(text,sources,lessons){
-  if (!text || hasPersonalInfo(text) || guardCategory(text) || /https?:|www\.|\bup_[\w-]+/iu.test(text)) return false;
+  if (!text || hasPersonalInfo(text) || guardCategory(text) || coachingSignal(text) || /https?:|www\.|\bup_[\w-]+/iu.test(text)) return false;
   const excerpts=normalize(sources.map(s=>s.sentence).join(' '));
   // Do not show an unrelated reply or a reversed arrow even if its vocabulary overlaps.
   const concepts=['메뚜기','개구리','애벌레','나뭇잎','달팽이','도롱뇽','상어','토끼','호랑이','고양이','지렁이','늑대','다람쥐','참새','여우','뱀'];
@@ -580,18 +581,66 @@ function usefulLessonReply(text,sources,lessons){
   return sharesConcept && answerStaysInsideSources(factual,sources,lessons);
 }
 
+// A separate small prompt for constructive language. The full student message,
+// lesson text, session token, names and history are never interpolated here.
+async function languageFeedback(res, signal) {
+  const plan=coachingPlan(signal);
+  if (!plan) return json(res,400,{error:'다른 표현으로 다시 물어봐 줘.'});
+  const fallback=reason=>json(res,200,{mode:'표현 도움',reason,answer:plan.answer,sources:[]});
+  if (plan.local) return fallback('local');
+  const apiKey=process.env.UPSTAGE_API_KEY;
+  if (!apiKey) return fallback('not-configured');
+  if (solarInFlight>=MAX_SOLAR_IN_FLIGHT) return fallback('concurrency-limit');
+  const system=[
+    '너는 초등학생의 다정한 과학 친구 초록이야. 학생이 거친 말을 쓴 상황과 학습 주제만 주어져.',
+    '친구가 상처받을 수 있는 상황이면 그 점을 조심스럽게 짚고, 어려움 때문에 막혔다면 답답함에 먼저 공감해.',
+    '그다음 학생이 이 주제에서 필요한 도움을 부드럽게 요청할 수 있도록 짧은 말 한마디를 따옴표 안에 제안해.',
+    '반복 상황에서는 잠시 쉬는 방법을 알려 줘. 과학 지식이나 정답을 설명하지 마.',
+    '욕설 재현, 비난, 겁주기, 처벌, 실명, 개인정보 요청은 금지해. 따뜻한 반말 두 문장, 한글 75자 이내로 답만 적어.'
+  ].join(' ');
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),SOLAR_TIMEOUT_MS);
+  solarInFlight++;
+  try {
+    const response=await fetch(UPSTAGE_URL,{
+      method:'POST',signal:controller.signal,
+      headers:{authorization:'Bearer '+apiKey,'content-type':'application/json'},
+      body:JSON.stringify({model:MODEL,temperature:0.35,max_tokens:180,reasoning_effort:'none',
+        messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(plan.context)}]})
+    });
+    if (!response.ok) return fallback('solar-error');
+    const choice=(await response.json())?.choices?.[0];
+    const raw=choice?.message?.content;
+    const reply=typeof raw==='string'?raw.replace(/\s+/gu,' ').trim():'';
+    if ((choice?.finish_reason && choice.finish_reason!=='stop') || reply.length<12 || reply.length>114 ||
+        !/[가-힣]/u.test(reply) || /[a-z0-9<>#@{}_*]|벌점|혼날|혼나|처벌|신고|경고|일러|보고할|차단|벌을|나쁜아이|못된|한심|잘못이야|창피|부끄럽|사과해|너때문|입다물|죽|때리|연락처|전화번호|이름|주소|비밀|정답은/iu.test(reply.replace(/\s/gu,'')) ||
+        hasPersonalInfo(reply) || coachingSignal(reply) || guardCategory(reply) || hasOverrideAttempt(reply)) {
+      return fallback('feedback-check');
+    }
+    return json(res,200,{mode:'Solar 표현 도움',model:MODEL,answer:reply,sources:[]});
+  } catch {
+    return fallback('solar-error');
+  } finally {
+    clearTimeout(timeout);
+    solarInFlight--;
+  }
+}
+
 async function answer(req, res) {
   const ip = clientIp(req);
   if (!rateAllowed(ip)) return json(res, 429, { error: '잠시 쉬었다가 다시 질문해 주세요.' });
   let payload;
   try { payload = await readBody(req); }
   catch (error) { return json(res, error.message === 'BODY_TOO_LARGE' ? 413 : 400, { error: '질문을 읽지 못했어요. 짧게 다시 적어 주세요.' }); }
-  const question = typeof payload.question === 'string' ? payload.question.trim() : '';
+  if (payload?.coaching && payload.question===undefined) return languageFeedback(res,payload.coaching);
+  const question = typeof payload?.question === 'string' ? payload.question.trim() : '';
   if (!question || question.length > MAX_QUESTION) return json(res, 400, { error: `질문은 1~${MAX_QUESTION}자 사이로 적어 주세요.` });
-  if (hasPersonalInfo(question)) return json(res, 400, { blocked: '개인정보가 들어 있어 보내지 않았어요. 이름이나 연락처를 지우고 질문해 주세요.' });
+  if (hasPersonalInfo(withoutSelfLabel(question))) return json(res, 400, { blocked: '개인정보가 들어 있어 보내지 않았어요. 이름이나 연락처를 지우고 질문해 주세요.' });
   const guard=guardCategory(question);
   if(guard){await countLiveGuard(typeof payload.studentToken==='string'?payload.studentToken:'',guard);return json(res,200,{mode:'redirect',guardBlocked:true,answer:guard==='injection'?'수업 자료를 바탕으로 한 질문만 도와줄 수 있어요. 먹이 관계나 오늘 활동으로 돌아와 볼까요?':'나는 생태계와 환경 수업을 돕는 초록이예요. 지금 배우는 내용을 물어봐 주세요.',sources:[]});}
   if (hasOverrideAttempt(question)) return json(res, 400, { blocked: '수업 자료를 바탕으로 한 질문만 도와줄 수 있어요. 오늘 배울 내용을 물어봐 주세요.' });
+  const signal=coachingSignal(question);
+  if (signal) return languageFeedback(res,signal);
   const lessons = cleanLessons(payload.lessons);
   if (!lessons.length) return json(res, 400, { error: '수업 자료를 불러오지 못했어요.' });
   if (hasPersonalInfo(JSON.stringify(lessons))) return json(res, 400, { blocked: '수업 자료에 개인정보가 있어 답변을 보내지 않았어요. 이름이나 연락처를 지우고 다시 시도해 주세요.' });
