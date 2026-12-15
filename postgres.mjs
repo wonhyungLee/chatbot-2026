@@ -51,6 +51,15 @@ async function init() {
       material jsonb NOT NULL,
       PRIMARY KEY (class_id, session_id)
     )`);
+    // Keep quiz totals separate from immutable lesson materials. An absent
+    // row means we did not track that run, not "nobody answered".
+    await client.query(`CREATE TABLE IF NOT EXISTS choroki_lesson_results (
+      class_id text NOT NULL,
+      session_id text NOT NULL,
+      summary jsonb NOT NULL,
+      PRIMARY KEY (class_id, session_id),
+      FOREIGN KEY (class_id, session_id) REFERENCES choroki_lesson_history(class_id, session_id) ON DELETE CASCADE
+    )`);
     // Future plans stay out of live student polling. Defer the two timetable
     // constraints until commit so a teacher can swap periods in one request.
     await client.query(`CREATE TABLE IF NOT EXISTS choroki_plans (
@@ -85,7 +94,7 @@ async function init() {
   await schemaReady;
 }
 
-// Only used after teacher authentication, within the locked class transaction.
+// Only used after authentication within the locked class transaction.
 function classArchive(client, classId) {
   return {
     async add({ id, startedAt, lesson, material }) {
@@ -105,9 +114,31 @@ function classArchive(client, classId) {
     },
     async detail(id) {
       const { rows: [row] } = await client.query(`SELECT session_id AS id, started_at AS "startedAt",
-        lesson, material FROM choroki_lesson_history WHERE class_id = $1 AND session_id = $2`,
+        lesson, material, summary FROM choroki_lesson_history
+        LEFT JOIN choroki_lesson_results USING (class_id, session_id)
+        WHERE class_id = $1 AND session_id = $2`,
         [classId, id]);
       return row && { ...row, startedAt: Number(row.startedAt) };
+    },
+    async saveSummary(id,summary) {
+      await client.query(`INSERT INTO choroki_lesson_results (class_id, session_id, summary)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (class_id, session_id) DO UPDATE SET summary = EXCLUDED.summary`,
+        [classId, id, JSON.stringify(summary)]);
+    },
+    async reviewPage({exclude,from,until,subject,offset,limit}) {
+      const {rows}=await client.query(`SELECT session_id AS id, started_at AS "startedAt",
+        lesson, material->>'title' AS title, COALESCE(NULLIF(material->>'subject',''), '기타') AS subject,
+        material->'plan' AS plan
+        FROM choroki_lesson_history WHERE class_id = $1 AND session_id IS DISTINCT FROM $2
+        AND ($3::bigint IS NULL OR (started_at >= $3 AND started_at < $4))
+        AND ($5::text = '' OR COALESCE(NULLIF(material->>'subject',''), '기타') = $5)
+        ORDER BY started_at DESC, sequence_no DESC LIMIT $6 OFFSET $7`,
+        [classId,exclude,from,until,subject,limit,offset]);
+      const choices=await client.query(`SELECT DISTINCT COALESCE(NULLIF(material->>'subject',''), '기타') AS subject
+        FROM choroki_lesson_history WHERE class_id = $1 AND session_id IS DISTINCT FROM $2`,[classId,exclude]);
+      return {history:rows.map(row=>({...row,startedAt:Number(row.startedAt)})),
+        subjects:choices.rows.map(row=>row.subject)};
     },
     async planList({indexOnly=false}={}) {
       // Conflicts only need metadata. Avoid fetching every quiz on each save.
@@ -170,7 +201,15 @@ export async function withClassTransaction({ classId, tokenHash, create, all }, 
       classes[class_id] = data;
       before.set(class_id, JSON.stringify(data));
     }
-    const result = await callback({ version: 1, classes, archive: classId && classArchive(client, classId) });
+    // A student never supplies a class id. Bind only to the record matched
+    // by their link in this transaction and expose only required operations.
+    function studentArchive(record) {
+      if (!tokenHash || !record || classes[record.classId] !== record ||
+          !record.students.some(student => student.tokenHash === tokenHash)) throw new Error('Invalid student archive');
+      const { reviewPage, detail, saveSummary } = classArchive(client, record.classId);
+      return { reviewPage, detail, saveSummary };
+    }
+    const result = await callback({ version: 1, classes, archive: classId && classArchive(client, classId), studentArchive });
     for (const id of before.keys()) {
       if (!Object.hasOwn(classes, id)) await client.query('DELETE FROM choroki_classes WHERE class_id = $1', [id]);
     }

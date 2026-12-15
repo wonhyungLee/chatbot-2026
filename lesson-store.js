@@ -1,4 +1,4 @@
-import { DEFAULT_LESSONS } from './default-lessons.js';
+import { DEFAULT_LESSONS, quizLessonFor } from './default-lessons.js';
 import { lessonSource } from './lesson-draft.js';
 
 export const subjects = ['국어','수학','사회','과학','영어','도덕','실과','체육','음악','미술','통합','창체','기타'];
@@ -45,6 +45,29 @@ export function lessonDiffers(a,b){
     ['question','options','answer','hint','explanation'].some(k=>JSON.stringify(a.assessment?.[k])!==JSON.stringify(b.assessment?.[k]));
 }
 
+// The same quiz can be reused on another day. Only normal attempts received
+// during this exact run count. Keep student identity and raw attempts out of
+// the journal, including after a timeout, an edit, or a class restart.
+export function quizSummary(materials,students,live){
+  const slot=quizLessonFor(materials,live.lesson);
+  const {title,assessment}=materials[slot-1];
+  const summary={quizTitle:title,quizQuestion:assessment.question,answered:0,
+    firstCorrect:0,retryCorrect:0,needs:0,topWrong:null};
+  const wrong=assessment.options.map(()=>0);
+  for(const student of students){
+    const attempts=student.attempts.filter(a=>a.run===live.id&&a.lesson===slot&&!a.diagnostic&&!a.practice);
+    if(!attempts.length)continue;
+    summary.answered++;
+    if(!attempts[0].correct)wrong[attempts[0].choiceIndex]++;
+    if(!attempts.at(-1).correct)summary.needs++;
+    else if(attempts[0].correct)summary.firstCorrect++;
+    else summary.retryCorrect++;
+  }
+  const count=Math.max(...wrong);
+  if(count)summary.topWrong={text:assessment.options[wrong.indexOf(count)],count};
+  return summary;
+}
+
 // Store local planning and rehearsals separately from server-backed class sessions.
 // The index and the material copy always commit in one transaction.
 let journalDB;
@@ -73,17 +96,29 @@ async function withJournal(access, work) {
     tx.oncomplete=()=>resolve(result());
   });
 }
-export function makeSnapshot(scope, material, lesson, startedAt=Date.now()){
+export function makeSnapshot(scope, material, lesson, startedAt=Date.now(), id=crypto.randomUUID()){
   if(!['demo','saved'].includes(scope))throw new Error('기록 종류를 확인해 주세요.');
-  const id=crypto.randomUUID();
   return {id,scope,startedAt,lesson,...(material.plan?{plan:structuredClone(material.plan)}:{}),title:material.title,subject:material.subject||'',material:structuredClone(material)};
 }
-export function recordLocal(scope, material, lesson){
-  const {material:copy,...row}=makeSnapshot(scope,material,lesson);
+export async function recordLocal(scope, material, lesson, run=null, result=null){
+  const {material:copy,...row}=makeSnapshot(scope,material,lesson,run?.startedAt,run?.id);
   return withJournal('readwrite',(summary,materials)=>{
     summary.add(row);
     materials.add(copy,row.id);
+    // Use a distinct compound key in the existing store; old snapshots stay readable.
+    if(scope==='demo'&&run&&result)materials.add(result,['result',row.id]);
     return ()=>row;
+  });
+}
+export function saveDemoSummary(run,result){
+  return withJournal('readwrite',(summary,materials)=>{
+    const key=['result',run.id], current=materials.get(key);
+    current.onsuccess=()=>{
+      const stored=current.result;
+      if(!stored||stored.quizTitle!==result.quizTitle||stored.quizQuestion!==result.quizQuestion)return;
+      materials.put(result,key);
+    };
+    return ()=>{};
   });
 }
 export function localList(scope){
@@ -95,6 +130,8 @@ export function localList(scope){
 export function localRead(scope,id){
   return withJournal('readonly',(summary,materials)=>{
     const info=summary.get(id), data=materials.get(id);
-    return ()=>info.result?.scope===scope && data.result ? {...info.result,material:data.result} : null;
+    const result=scope==='demo'?materials.get(['result',id]):null;
+    return ()=>info.result?.scope===scope && data.result
+      ? {...info.result,material:data.result,summary:result?.result??null} : null;
   });
 }

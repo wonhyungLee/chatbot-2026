@@ -1,0 +1,26 @@
+#viewExample,#openCatchup{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:35px;font:inherit;font-size:14px;font-weight:700;letter-spacing:-.03em;color:#145941;text-decoration:none;border:1px solid #b8d9cc;background:#ffffffdc;border-radius:22px;padding:6px 13px;white-space:nowrap;cursor:pointer}
+#globalTopbar .topbar-right{display:flex;align-items:center;gap:8px}
+#viewExample:hover,#openCatchup:hover{background:#e1f7eb;border-color:#6aab8f}
+#openCatchup{background:#e5f5ec;border-color:#cae5d6;font-size:13px;min-height:33px;line-height:1.3;padding:5px 11px;margin-inline-start:auto}
+#viewExample:focus-visible,#openCatchup:focus-visible{outline:3px solid #ad6b06;outline-offset:2px}
+.linked-student-mode #viewExample,.demo-student-window #viewExample,.guided-visit #viewExample,.guided-visit #makeClass{display:none!important}
+#studentChatControls{flex-wrap:wrap}
+#studentChatControls #studentChatMode{white-space:nowrap}
+#studentChatControls #chatShare{margin-left:0}
+body .walk-next:not(:disabled){outline:3px solid #d58207!important;outline-offset:2px;box-shadow:0 0 0 6px #fff4cd!important}
+.guided-visit .split-teaching-tip[data-step]{background:#fffae9!important;border:1px solid #f1d597!important;line-height:1.45;display:flex;gap:10px;word-break:keep-all;color:#554019}
+.guided-visit .split-teaching-tip[data-step] svg{display:none}
+.guided-visit .split-teaching-tip[data-step]::before{content:attr(data-step) ' / 4';border-radius:24px;color:#fff;background:#835018;padding:3px 10px;flex-shrink:0;font-weight:750;font-size:12px}
+.guided-visit #backStudent{display:inline-flex!important;justify-content:center;align-items:center;white-space:nowrap}
+@media(max-width:500px){
+ #viewExample{padding:5px 10px;font-size:13px}
+ #openCatchup{font-size:12px;min-height:32px;padding-inline:8px}
+ #studentChatControls{gap:4px}
+ .guided-visit .split-teaching-tip[data-step]{font-size:12px;gap:6px;padding:5px 8px}
+}
+@media(max-width:385px){
+ #studentChatControls:has(#chatShare:not([hidden])) #openCatchup svg{display:none}
+ #studentChatControls #chatShare{padding-inline:5px;gap:3px;font-size:11px}
+ #studentChatControls #studentChatMode{gap:3px;font-size:11px}
+ #globalTopbar .topbar-right{gap:5px}
+}

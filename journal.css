@@ -82,3 +82,37 @@
   .journal dialog footer label{gap:5px}
   .journal dialog footer :is(select,button){font-size:13px;padding-inline:5px}
 }
+
+/* The strip and the three counts describe only this class meeting. */
+.journal-report,.journal-no-answers{margin:12px 0;border:1px solid #d4e6de;border-radius:15px;background:#f6fbf9;padding:14px 16px;word-break:keep-all;font-size:14px}
+.journal-no-answers{color:#4e685f}
+.journal-report-head,.journal-follow-up{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.journal-report-head h4{font-size:16px}
+.journal-reviewed{font-size:13px;margin:4px 0;color:#426356}
+.journal-firstCorrect{--result:#118461}
+.journal-retryCorrect{--result:#4179b6}
+.journal-needs{--result:#cf8528}
+.journal-report-bar{height:9px;display:flex;gap:2px;border-radius:7px;overflow:hidden;margin:12px 0 10px}
+.journal-report-bar span{background:var(--result)}
+.journal-report-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;text-align:center;align-items:end}
+.journal-report-stats>div+div{border-left:1px solid #dce8e3}
+.journal .journal-report-stats dt{color:#3e6056;margin:0;font-weight:600}
+.journal-report-stats dt::before{content:"";display:inline-block;vertical-align:.07em;margin-right:5px;width:8px;height:8px;background:var(--result);border-radius:50%}
+.journal .journal-report-stats dd{font-size:19px;font-weight:750;line-height:1.3;margin-top:2px;font-variant-numeric:tabular-nums}
+.journal-common{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;margin:10px 0 0;padding:8px 10px;background:#fff5e4;color:#553a11;border-radius:8px}
+.journal-common strong{color:#805116;font-size:13px}
+.journal-common span{white-space:pre-wrap}
+.journal-follow-up{margin-top:12px;border-top:1px solid #dae8df;padding-top:10px}
+.journal .journal-follow-up details{margin:0;flex:1 1 auto}
+.journal-follow-up details[open]{flex-basis:100%}
+.journal-follow-up p{white-space:pre-wrap;margin:4px 0}
+.journal-follow-up summary{width:fit-content;line-height:40px}
+.journal .journal-follow-up button{margin-left:auto;border-color:#9ecab9;color:#096449}
+@media(max-width:420px){
+  .journal-report{padding:12px 10px}
+  .journal .journal-report-stats dt{font-size:12px;letter-spacing:-.04em}
+  .journal-report-stats dt::before{display:none}
+  .journal .journal-report-stats dd{font-size:18px}
+  .journal-follow-up{font-size:13px;gap:4px}
+  .journal .journal-follow-up button{font-size:13px;padding-inline:8px}
+}

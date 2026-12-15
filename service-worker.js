@@ -20,7 +20,7 @@ self.addEventListener('push',event=>{
     const visible=linked?.visibilityState==='visible'?linked:token?windows.find(client=>{try{const url=new URL(client.url);return client.visibilityState==='visible'&&url.origin===self.location.origin&&!url.hash;}catch{return false;}}):null;
     if(visible){visible.postMessage({type:'CHOROKI_PUSH_RECEIVED',lesson:payload.lesson,startedAt:payload.startedAt});return;}
     await self.registration.showNotification('수업이 시작됐어요',{
-      body:`${payload.lesson}차시 수업에 초록이와 함께해요.`,
+      body:'오늘 수업에 초록이와 함께해요.',
       tag:`choroki-class-start-${payload.startedAt}`,
       renotify:false,
       data:{type:'class-start',lesson:payload.lesson,startedAt:payload.startedAt}

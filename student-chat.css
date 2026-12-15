@@ -34,3 +34,44 @@
   .classroom-live-bar:has(.chat-monitor-open) .live-start-copy{display:none}
   .classroom-live-bar .chat-monitor-open{flex:auto}
 }
+
+/* One self-contained word exercise. Leave the chat composer available. */
+#chatMessages .message-bubble.clue-hunt{
+  min-width:0;width:min(460px,100%);white-space:normal
+}
+#chatMessages .clue-hunt .message-text{font-size:15px;color:#2b6756;font-weight:750}
+#chatMessages .clue-hunt .hunt-line{margin:6px 0 10px;line-height:1.72;white-space:pre-line}
+#chatMessages .clue-hunt .word-gap{
+  min-width:3em;justify-content:center;padding:0 8px;border-radius:8px;
+  background:#e3f4e9;color:#075d42;border-bottom:2px solid #4e9d7d
+}
+#chatMessages .clue-hunt[data-word-result=correct] .word-gap{background:#d9f4c8;border-color:#84b960}
+.clue-hunt .hunt-actions,.clue-hunt .hunt-input{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.clue-hunt .hunt-actions:empty,.clue-hunt .hunt-status:empty,.clue-hunt .hunt-note:empty{display:none}
+.clue-hunt button{
+  max-width:100%;min-height:41px;line-height:1.35;font-size:16px;font-weight:700;
+  border:1px solid #a6d1bb;border-radius:13px;background:#f6fdf9;color:#15543e;
+  padding:7px 12px;white-space:normal;overflow-wrap:anywhere
+}
+.clue-hunt button:disabled{background:#f6f4f1;border-color:#e9e2dc;color:#786f68;text-decoration:line-through}
+.clue-hunt button.hunt-tip{color:#696043;border-color:transparent;background:#fff6df;font-size:14px}
+.clue-hunt button.hunt-primary{background:#08674e;color:white;border-color:#08674e}
+.clue-hunt button:enabled:hover{box-shadow:inset 0 0 0 2px #519878}
+.clue-hunt .hunt-status{margin-top:7px;color:#385f54;font-size:14px;font-weight:650}
+.clue-hunt .hunt-note{margin-top:8px;display:grid;gap:5px;font-size:16px}
+.clue-hunt .hunt-note b{font-size:13px;color:#406957}
+.clue-hunt .hunt-answer{white-space:pre-line;margin-bottom:5px;line-height:1.5;overflow-wrap:anywhere}
+.clue-hunt .hunt-note button{justify-self:start}
+.clue-hunt .hunt-input{flex:1 1 196px;min-width:0}
+.clue-hunt .hunt-editor{display:grid;gap:8px;min-width:0}
+.clue-hunt .hunt-editor .hunt-actions{justify-content:flex-end}
+.clue-hunt input,.clue-hunt textarea{
+  min-width:0;max-width:100%;padding:8px 10px;line-height:1.5;font-size:16px;
+  border-radius:12px;border:1px solid #89bba3;background:white;color:#214437
+}
+.clue-hunt input{width:9em;flex:1 1 120px}
+.clue-hunt textarea{width:100%;resize:vertical}
+@media(max-width:480px){
+  #chatMessages .clue-hunt .hunt-line{font-size:16px;line-height:1.6}
+  .clue-hunt button{font-size:15px;padding-inline:10px}
+}

@@ -35,6 +35,70 @@ function element(tag, value, className) {
   return el;
 }
 
+// In a connected unit the class may have reviewed yesterday's quiz.
+// Keep today's assessment intact and use the reviewed quiz only for the warm-up.
+export function journalFollowUp(material, summary) {
+  if(!summary?.answered)return null;
+  const {subject,title,goal,keySentence,activity,assessment}=material;
+  const topic=summary.quizQuestion||summary.quizTitle||title;
+  const lead='지난 퀴즈를 다시 살펴봐요. “'+topic+'”';
+  const task=summary.needs && summary.topWrong?.text
+    ? '다음 답이 왜 틀렸는지 근거를 찾아 짝에게 설명해요. “'+summary.topWrong.text+'”'
+    : summary.needs ? '짝과 함께 단서를 하나씩 찾고, 답을 고른 까닭을 말해요.'
+    : summary.retryCorrect ? '힌트 없이 다시 풀고, 어떤 단서가 도움이 됐는지 짝에게 설명해요.'
+    : '같은 개념을 쓸 수 있는 다른 예를 찾아 짝에게 설명해요.';
+  return {subject,title,goal,keySentence,activity,assessment:structuredClone(assessment),
+    firstActivity:lead+'\n'+task};
+}
+
+function showSummary(body, material, summary, onFollowUp){
+  if(!summary)return;
+  if(!summary.answered){
+    body.append(element('p','이 수업에서 받은 퀴즈 답안이 없어요.','journal-no-answers'));
+    return;
+  }
+  const card=element('section',null,'journal-report');
+  const head=element('div',null,'journal-report-head');
+  head.append(element('h4','퀴즈 결과'),element('span','응답 '+summary.answered+'명','journal-tag'));
+  card.append(head);
+  if(summary.quizTitle && (summary.quizTitle!==material.title || summary.quizQuestion!==material.assessment?.question)){
+    card.append(element('p','복습 퀴즈 · '+summary.quizTitle,'journal-reviewed'));
+    if(summary.quizQuestion)card.append(element('strong',summary.quizQuestion));
+  }
+  const bar=element('div',null,'journal-report-bar');
+  bar.setAttribute('aria-hidden','true');
+  const stats=element('dl',null,'journal-report-stats');
+  for(const [key,label] of [['firstCorrect','첫 시도 정답'],['retryCorrect','재도전 정답'],['needs','보충 추천']]){
+    const count=summary[key];
+    if(count){
+      const part=element('span',null,'journal-'+key);
+      part.style.flexGrow=String(count);
+      bar.append(part);
+    }
+    const pair=element('div',null,'journal-'+key);
+    pair.append(element('dt',label),element('dd',count+'명'));
+    stats.append(pair);
+  }
+  card.append(bar,stats);
+  if(summary.topWrong?.text){
+    const wrong=element('p',null,'journal-common');
+    wrong.append(element('strong','첫 시도 최다 오답 · '+summary.topWrong.count+'명'),element('span',summary.topWrong.text));
+    card.append(wrong);
+  }
+  if(onFollowUp){
+    const draft=journalFollowUp(material,summary);
+    const action=element('div',null,'journal-follow-up');
+    const preview=element('details');
+    preview.append(element('summary','첫 활동 미리보기'),element('p',draft.firstActivity));
+    const button=element('button','다음 수업에 넣기');
+    button.title='첫 활동을 바꾼 새 수업 계획을 열어요. 내용을 확인한 뒤 저장하세요.';
+    button.onclick=()=>onFollowUp(draft);
+    action.append(preview,button);
+    card.append(action);
+  }
+  body.append(card);
+}
+
 function showMaterial(body, material) {
   const facts=element('dl');
   const fields=[['목표','goal'],['핵심 문장','keySentence'],['예시','examples'],['첫 활동','firstActivity'],['수업 활동','activity'],['거꾸로 설명하기','reversePrompt']];
@@ -66,7 +130,7 @@ function showMaterial(body, material) {
   }
 }
 
-export function renderJournal(panel,{sources,initial,list,read,reuse}){
+export function renderJournal(panel,{sources,initial,list,read,reuse,followUp}){
   const root=element('section',null,'journal');
   root.innerHTML=`
     <header class="journal-tools">
@@ -124,9 +188,13 @@ export function renderJournal(panel,{sources,initial,list,read,reuse}){
     if(!dialog.open)dialog.showModal();
     const valid=()=>version===detailRequest && dialog.open && root.parentNode===panel;
     try{
-      const {material}=await read(source.value,row.id);
+      const ref=source.value;
+      const {material,summary}=await read(ref,row.id);
       if(!valid())return;
       body.replaceChildren();
+      showSummary(body,material,summary,followUp && (draft=>{
+        if(valid() && source.value===ref)followUp(ref,draft);
+      }));
       showMaterial(body,material);
       body.scrollTop=0;
       slot.value=String(row.lesson-1);

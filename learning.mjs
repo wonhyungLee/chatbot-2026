@@ -1,3 +1,4 @@
+import {subjects} from './lesson-store.js';
 import { safeFoodReply, unsupportedFoodQuestion } from './lesson-safety.mjs';
 
 const limits={title:60,keySentence:260,examples:350,goal:160,activity:150,firstActivity:90};
@@ -5,7 +6,6 @@ const counts=['first','retry','needs','waiting','reviewed'];
 const outputs=['observation','activity','prompt','check'];
 const exact=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&
   Object.keys(obj).length===keys.length&&keys.every(key=>Object.hasOwn(obj,key));
-const lessonId=n=>Number.isInteger(n)&&n>=1&&n<=5;
 
 // Reject unexpected data instead of trimming a request down after seeing private fields.
 function clean(value,limit,allowed){
@@ -48,8 +48,8 @@ function namesPupil(text){
 }
 
 // An observation is selected from verifiable records, never inferred from a score.
-function observation(mode,r){
-  const prefix=r.id+'차시 ';
+function observation(mode,r,subject){
+  const prefix=(subject?subject+' ':'')+r.id+'차시 ';
   if(mode==='portfolio'){
     if(r.first)return prefix+'퀴즈에서 첫 시도에 정답을 골랐어요.';
     if(r.retry)return prefix+'퀴즈에서 다시 풀어 정답을 찾았어요.';
@@ -81,8 +81,13 @@ function strategy(mode,row){
 }
 
 export function planLearning(body,allowed){
-  if(typeof allowed!=='function'||!exact(body,['mode','selected','lessons','results']))return null;
-  const {mode,selected}=body;
+  const planned=body!=null&&Object.hasOwn(body,'subject');
+  if(typeof allowed!=='function'||!exact(body,['mode','selected','lessons','results',...(planned?['subject']:[])]))return null;
+  const {mode,selected,subject}=body;
+  // A single timetable row has a subject sequence (up to 9999), not a
+  // working slot. It cannot mix in attempts or materials from another row.
+  if(planned&&(!subjects.includes(subject)||body.lessons?.length!==1))return null;
+  const lessonId=n=>Number.isInteger(n)&&n>=1&&n<=(planned?9999:5);
   if(!['portfolio','class'].includes(mode)||!lessonId(selected)||!Array.isArray(body.lessons)||
      !Array.isArray(body.results)||!body.lessons.length||body.lessons.length>5||body.results.length!==body.lessons.length)return null;
 
@@ -116,7 +121,7 @@ export function planLearning(body,allowed){
   if(!anchor)return null;
   const lessons=materials.filter(l=>l.id<=selected);
   const lesson=lessons.find(l=>l.id===selected);
-  const fact=observation(mode,anchor);
+  const fact=observation(mode,anchor,subject);
   const facts=[fact];
   const properties={observation:{type:'string',enum:facts},activity:{type:'string'},prompt:{type:'string'},check:{type:'string'}};
   const system=[
@@ -130,12 +135,13 @@ export function planLearning(body,allowed){
     strategy(mode,anchor),
     'activity는 교사가 바로 할 수 있는 활동을 교재의 핵심 낱말을 넣어 존댓말 두 문장 이내로, prompt는 아이에게 할 짧은 질문 하나로, check는 관찰 가능한 행동 기준 한 문장으로 쓴다.',
     '차시 번호와 카드 장수는 쓰지 않는다. 주어를 생략해 자연스럽게 쓰고, prompt는 따옴표 없이 물음표 한 개로 끝낸다.',
-    '선택한 사실의 차시와 selected의 교재만 쓴다. 그림 카드는 교재의 이름 그대로 쓰고, 먹이 관계는 교재에서 바로 이어진 두 생물만 먹히는 쪽에서 먹는 쪽으로 잇는다. 한국어로 각 항목은 90자 이내로 쓴다.'
+    '선택한 사실의 차시와 selected의 교재만 쓴다. 한국어로 각 항목은 90자 이내로 쓴다.',
+    ...(/먹이|먹히는/.test(JSON.stringify(lessons))?['그림 카드는 교재의 이름 그대로 쓰고, 먹이 관계는 교재에서 바로 이어진 두 생물만 먹히는 쪽에서 먹는 쪽으로 잇는다.']:[])
   ].join(' ');
   const request={temperature:0.2,max_tokens:480,reasoning_effort:'none',
     response_format:{type:'json_schema',json_schema:{name:'learning_guide',strict:true,
       schema:{type:'object',properties,required:outputs,additionalProperties:false}}},
-    messages:[{role:'system',content:system},{role:'user',content:JSON.stringify({mode,selected,lessons,results,facts})}]};
+    messages:[{role:'system',content:system},{role:'user',content:JSON.stringify({mode,subject,selected,lessons,results,facts})}]};
 
   function read(generated){
     if(typeof generated!=='string'||generated.length>4000)return null;

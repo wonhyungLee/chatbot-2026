@@ -139,3 +139,22 @@ test('재도전한 2차시 포트폴리오에서 교사용 서술과 따옴표�
   const noList=planLearning({...body,lessons:[prior]},allowed);
   assert.equal(noList.read(JSON.stringify(draft)),null);
 });
+
+test('시간표 수업은 지정한 교과와 실제 차시 하나만 받아 관찰 근거를 검증한다',()=>{
+  const bodyFor=id=>({mode:'portfolio',subject:'수학',selected:id,
+    lessons:[{id,title:'분수',keySentence:'분모가 같은 분수를 더해요.',goal:'분수의 덧셈',examples:'',firstActivity:'',activity:''}],
+    results:[{...retry,id}]});
+  const body=bodyFor(8);
+  const plan=planLearning(body,allowed);
+  const observation=mock(plan).observation;
+  assert.match(observation,/^수학 8차시 퀴즈/);
+  const reply={observation,activity:'짝에게 분수의 덧셈을 설명해요.',prompt:'분모가 같으면 어떻게 더할까요?',check:'분수를 더하는 방법을 말하는지 봅니다.'};
+  assert.deepEqual(plan.read(JSON.stringify(reply)),reply);
+  assert.equal(plan.read(JSON.stringify({...reply,observation:observation.replace('수학 8차시','과학 5차시')})),null);
+  assert.ok(planLearning(bodyFor(9999),allowed));
+  for(const wrong of [
+    bodyFor(0),bodyFor(10000),bodyFor('8'),{...body,subject:'사용자 입력'},
+    {...body,subject:'수학',planId:'abcd'},{...body,results:[{...retry,id:5}]},
+    {...group,subject:'과학'},{...body,lessons:[{...body.lessons[0],id:5}]}
+  ])assert.equal(planLearning(wrong,allowed),null);
+});

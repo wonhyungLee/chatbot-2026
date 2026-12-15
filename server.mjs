@@ -6,6 +6,7 @@ import {workingLesson, readyToStart, planMaterial} from './plan-material.js';
 import {suggestPlans} from './solar-planner.mjs';
 import { DEFAULT_LESSONS, quizLessonFor } from './default-lessons.js';
 import { gardenTasks, gardenDay, profileState, growProfile, dressProfile } from './garden-profile.js';
+import { quizSummary } from './lesson-store.js';
 import { planLearning } from './learning.mjs';
 import { planDialogue, solarDialogueRequest, readDialogue } from './dialogue.mjs';
 import { safeFoodReply } from './lesson-safety.mjs';
@@ -56,7 +57,7 @@ const localState = { liveSessions: new Map(), studentPractices: new Map() };
 export const classContext = new AsyncLocalStorage();
 const state = () => classContext.getStore() || localState;
 const clientIp = req => req.clientIp || req.socket.remoteAddress || 'unknown';
-const PUBLIC_FILES = new Set(['index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-planner.js','planner-data.js','plan-material.js','plan-rules.js','plan-suggestions.js','plan-editor.js','plan-editor.css','planner.css','chat-policy.js','chat-monitor.js','chat-monitor.css','student-chat.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
+const PUBLIC_FILES = new Set(['catchup.js','catchup.css','word-hunt.js','walkthrough.js','walkthrough.css','index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-planner.js','planner-data.js','plan-material.js','plan-rules.js','plan-suggestions.js','plan-editor.js','plan-editor.css','planner.css','chat-policy.js','chat-monitor.js','chat-monitor.css','student-chat.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
   'garden.js','garden-profile.js','studio.css','woodland.css','insights.js','sprout-art.js','sprout-art.css','forest.svg','classroom.js','mystery.js','mystery-art.js','canopy.js']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
@@ -241,6 +242,18 @@ function localArchive(record){
     add(entry){(record.lessonHistory??=[]).unshift(entry);},
     list(){return (record.lessonHistory||[]).map(historySummary);},
     detail(id){return record.lessonHistory?.find(entry=>entry.id===id);},
+    saveSummary(id,summary){
+      const entry=record.lessonHistory?.find(item=>item.id===id);
+      if(entry)entry.summary=summary;
+    },
+    reviewPage({exclude,from,until,subject,offset,limit}){
+      const rows=(record.lessonHistory||[]).filter(row=>row.id!==exclude);
+      const subjects=[...new Set(rows.map(row=>row.material.subject||'기타'))];
+      const history=rows.filter(row=>(!subject||(row.material.subject||'기타')===subject)
+        &&(from===null||(row.startedAt>=from&&row.startedAt<until)))
+        .slice(offset,offset+limit).map(historySummary);
+      return {history,subjects};
+    },
     saveScores(key,scores){(record.savedQuizzes??={})[key]=scores;},
     takeScores(key){
       const scores=record.savedQuizzes?.[key];
@@ -248,6 +261,58 @@ function localArchive(record){
       return scores;
     }
   };
+}
+
+// The same quiz can be reused on another day. Only normal attempts received
+// during this exact run count. Keep student identity and raw attempts out of
+// the journal, including after a timeout, an edit, or a class restart.
+function runSummary(record,live){
+  return quizSummary(record.appliedMaterials||DEFAULT_LESSONS,record.students,live);
+}
+
+// Only expose a completed session's student-facing fields. In particular,
+// never return plan ids, teacher notes, class statistics or the answer key.
+function reviewRow({id,startedAt,title,subject,plan,lesson}){
+  return {id,startedAt,date:gardenDay(startedAt),period:plan?.period??null,
+    subject:subject||'기타',sequence:plan?.sequence??lesson,title};
+}
+async function studentReviewApi(req,res){
+  const invalid=()=>json(res,400,{error:'복습할 수업과 보기를 확인해 주세요.'});
+  if(!limited(clientIp(req),'student-review',1200))return json(res,429,{error:'잠시 후 다시 열어 주세요.'});
+  let body;
+  try{body=await readJsonBody(req,1024);}catch{return invalid();}
+  if(!body||typeof body!=='object'||Array.isArray(body))return invalid();
+  const db=await getClassDb();
+  const found=findStudentByToken(db,body.token);
+  if(!found)return json(res,403,{error:'개인 학습 링크를 확인해 주세요.'});
+  const {record,student}=found;
+  if(!limited(student.tokenHash,'review-link',60))return json(res,429,{error:'잠시 후 다시 열어 주세요.'});
+  const archive=db.studentArchive?.(record)||localArchive(record);
+  const exclude=liveSessionFor(record.classId)?.id??null;
+  if(!Object.hasOwn(body,'id')){
+    const {offset=0,date='',subject=''}=body;
+    if(Object.keys(body).some(k=>!['token','offset','date','subject'].includes(k))||
+       !Number.isInteger(offset)||offset<0||offset>1_000_000||
+       typeof subject!=='string'||subject.length>40||subject.includes('\0')||typeof date!=='string')return invalid();
+    const from=date?Date.parse(date+'T00:00:00+09:00'):null;
+    if(date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(from)||gardenDay(from)!==date))return invalid();
+    const size=20;
+    const {history,subjects}=await archive.reviewPage({exclude,offset,limit:size+1,subject,from,until:from===null?null:from+86_400_000});
+    return json(res,200,{history:history.slice(0,size).map(reviewRow),subjects:subjects.sort(),
+      nextOffset:history.length>size?offset+size:null});
+  }
+  if(Object.keys(body).some(k=>!['token','id','choiceIndex'].includes(k))||!safeClassId(body.id))return invalid();
+  const entry=body.id!==exclude&&await archive.detail(body.id);
+  if(!entry)return json(res,404,{error:'지난 수업을 찾지 못했어요.'});
+  const {keySentence,goal,activity,firstActivity,assessment}=entry.material;
+  const {question,options,hint,answer,explanation}=assessment;
+  if(!Object.hasOwn(body,'choiceIndex')){
+    return json(res,200,{...reviewRow(historySummary(entry)),keySentence:keySentence||goal||'',
+      activity:activity||firstActivity||'',quiz:{question,options,hint:hint||''}});
+  }
+  const choice=body.choiceIndex;
+  if(!Number.isInteger(choice)||choice<0||choice>=options.length)return invalid();
+  return json(res,200,choice===answer?{correct:true,explanation:explanation||''}:{correct:false,hint:hint||''});
 }
 
 function quizKey(material,lesson){
@@ -507,7 +572,7 @@ async function classApi(req,res,url){
       const id=subpath.slice('history/'.length);
       const entry=safeClassId(id)&&await archive.detail(id);
       if(!entry)return json(res,404,{error:'수업 기록을 찾지 못했어요.'});
-      return json(res,200,{...historySummary(entry),material:entry.material});
+      return json(res,200,{...historySummary(entry),material:entry.material,summary:entry.summary??null});
     }
     if(req.method==='GET'&&subpath==='roster'){
       const lesson=Number(url.searchParams.get('lesson'));if(!validToday(lesson))return json(res,400,{error:'차시를 확인해 주세요.'});const live=liveSessionFor(classId);
@@ -544,7 +609,7 @@ async function classApi(req,res,url){
         record.today=workingLesson;
         for(const student of record.students)student.assignedToday=record.today;
       }
-      const now=Date.now();const live={id:randomBytes(18).toString('base64url'),lesson:record.today,startedAt:now,expiresAt:now+60*60_000,participants:{}};
+      const now=Date.now();const live={id:randomBytes(18).toString('base64url'),lesson:record.today,startedAt:now,expiresAt:now+60*60_000,participants:{},collectSummary:true};
       liveSessions.set(classId,live);
       // Save at start, including unattended auto-expiry. Never copy participants,
       // credentials, tracking data or another slot into a lesson snapshot.
@@ -552,6 +617,7 @@ async function classApi(req,res,url){
       try{
         if(plan)await archive.planSave([{...plan,lastStartedAt:now}]);
         await archive.add({id:live.id,startedAt:now,lesson:live.lesson,material});
+        await archive.saveSummary(live.id,runSummary(record,live));
         await persistClassDb();
       }catch(error){
         liveSessions.delete(classId);
@@ -607,6 +673,7 @@ async function classApi(req,res,url){
   }
   if(req.method==='POST'&&url.pathname==='/api/student/push')return studentPushApi(req,res);
   if(req.method==='POST'&&url.pathname==='/api/student/garden')return studentGardenApi(req,res);
+  if(req.method==='POST'&&url.pathname==='/api/student/review')return studentReviewApi(req,res);
   if(req.method==='POST'&&url.pathname==='/api/student/session'){
     if(!limited(ip,'student-session',160))return json(res,429,{error:'잠시 후 개인 링크를 다시 열어 주세요.'});
     let body;try{body=await readJsonBody(req,1024);}catch{return json(res,400,{error:'개인 링크 정보를 확인해 주세요.'});}
@@ -691,7 +758,17 @@ async function classApi(req,res,url){
     if(body.choiceIndex>=quiz.options.length)return json(res,400,{error:'보기 번호를 확인해 주세요.'});
     const attemptIdHash=sha256(body.attemptId);const previous=student.attempts.find(item=>item.attemptIdHash===attemptIdHash&&item.lesson===lessonIndex+1);if(previous)return json(res,200,{correct:previous.correct,attemptCount:student.attempts.filter(item=>item.lesson===lessonIndex+1).length,recorded:true,hint:previous.correct?undefined:quiz.hint,explanation:previous.correct?quiz.explanation:undefined});
     const attempts=student.attempts.filter(item=>item.lesson===lessonIndex+1);if(attempts.length>=MAX_ATTEMPTS_PER_LESSON)return json(res,429,{error:'이 퀴즈의 재도전 횟수를 다 썼어요. 선생님께 도움을 요청해 주세요.'});
-    const correct=body.choiceIndex===quiz.answer;const entry={attemptIdHash,lesson:lessonIndex+1,choiceIndex:body.choiceIndex,correct,at:new Date().toISOString()};student.attempts.push(entry);await persistClassDb();
+    const correct=body.choiceIndex===quiz.answer;
+    const live=liveSessionFor(record.classId);
+    const run=live?.collectSummary&&live.lesson===today?live:null;
+    const entry={attemptIdHash,lesson:lessonIndex+1,choiceIndex:body.choiceIndex,correct,
+      at:new Date().toISOString(),...(run?{run:run.id}:{})};
+    student.attempts.push(entry);
+    if(run){
+      const archive=db.studentArchive?.(record)||localArchive(record);
+      await archive.saveSummary(run.id,runSummary(record,run));
+    }
+    await persistClassDb();
     return json(res,200,{correct,attemptCount:attempts.length+1,recorded:true,...(!correct?{hint:quiz.hint}:{explanation:quiz.explanation})});
   }
   return null;
