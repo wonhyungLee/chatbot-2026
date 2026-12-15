@@ -70,11 +70,15 @@ test('노트 대화는 지정 차시 근거와 짧은 노트 문맥만 보내고
 test('직전 발문에 답한 한 낱말은 근거가 있는 화살표로 정리하고 같은 질문을 되풀이하지 않는다',async t=>{
   const previous='개구리가 메뚜기를 먹는구나. 개구리는 또 뭘 먹어?';
   const data={...payload,question:'애벌레',dialogue:{...dialogue,previous,notes:['메뚜기 → 개구리']}};
-  let reply={answer:'애벌레도 먹는구나. 두 화살표는 왜 개구리 쪽으로 모일까?',note:'애벌레 → 개구리'};
+  let reply={answer:'애벌레도 먹는구나. 두 화살표가 왜 개구리 쪽으로 모일까?',note:'애벌레 → 개구리'};
   mockSolar(t,async()=>completion(reply));
   assert.deepEqual(await request('answer',data),{...accepted,...reply});
   rejected(await request('answer',{...data,dialogue:{...data.dialogue,previous:''}}),'grounding-check');
   reply={...reply,answer:'하나 더 배웠어! 개구리는 또 뭘 먹어?'};
+  assert.equal((await request('answer',data)).answer,'하나 더 배웠어! 두 화살표가 왜 개구리 쪽으로 모일까?');
+  reply.note='메뚜기 → 개구리 / 애벌레 → 개구리';
+  assert.equal((await request('answer',data)).note,'애벌레 → 개구리');
+  reply={kind:'chat',answer:reply.answer,note:''};
   rejected(await request('answer',data),'repeat');
 });
 
@@ -84,7 +88,7 @@ test('질문에는 메모를 쓰지 않고, 자료에 있어도 학생이 설명
   const result=await request('answer',{...payload,question:'먹이사슬이 어디에서 만날까?'});
   assert.deepEqual(result,{...accepted,answer:reply.answer,note:''});
   reply={note:'화살표 방향은 먹히는 쪽에서 먹는 쪽이야.'};
-  rejected(await request('answer',payload),'grounding-check');
+  assert.equal((await request('answer',payload)).note,'메뚜기 → 개구리 / 애벌레 → 개구리');
 });
 
 test('노트 문맥·자료·발화의 민감한 내용과 조작 시도는 외부 전송 없이 기본 모드로 돌린다',async t=>{

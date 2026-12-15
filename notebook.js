@@ -84,12 +84,12 @@ function starters(lesson){
   const topic=lesson.title||'오늘 수업';
   if(/메뚜기\s*→\s*개구리/u.test(lesson.examples)&&/화살표/u.test(lesson.keySentence)){
     return ['메뚜기랑 개구리 카드를 놓았어. 화살표를 어느 쪽으로 그려야 해?',
-      '개구리가 사라지면 뱀은 어떻게 될까? 그 까닭도 알려 줄래?',
+      '개구리가 사라지면 뱀의 먹이는 어떻게 달라질까?',
       /애벌레\s*→\s*개구리/u.test(lesson.examples)?'개구리 카드 한 장에 메뚜기랑 애벌레를 어떻게 연결해?':'먹이사슬에서 화살표는 무슨 뜻이야?'];
   }
   return ['‘'+topic+'’에서 꼭 기억할 걸 하나만 가르쳐 줄래?',
     '‘'+topic+'’을 처음 배우는 나한테 예를 들어 줄래?',
-    '오늘 배운 것 중에서 헷갈리기 쉬운 게 뭐야? 어떻게 구분하는지 알려 줘.'];
+    '오늘 배운 것 중에서 헷갈리기 쉬운 두 가지를 어떻게 구분해?'];
 }
 
 // Keep the student's words in their own speech bubbles. Each memo is a

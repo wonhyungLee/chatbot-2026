@@ -107,3 +107,13 @@ test('다른 교과의 긴 입력은 완전한 원인과 결과나 정의를 골
     ['나무가 줄어들면 동물들이 살 곳이 줄어들어요.','나무가 줄어듦 → 동물들이 살 곳이 줄어듦']
   ])assert.equal(teachLocally({text,lesson:{subject:'자유'}}).note,note);
 });
+
+test('같은 생물로 모이는 화살표를 짚어 주고 둘 다라는 설명을 두 메모와 연결한다',()=>{
+  const first=teach('개구리가 메뚜기를 먹어.');
+  const second=teach('애벌레',{previous:'그럼 개구리는 메뚜기 말고 또 뭘 먹어?',notes:[first.note]});
+  assert.equal(second.note,'애벌레 → 개구리');
+  assert.match(second.reply,/두 화살표가 왜 개구리/);
+  const third=teach('둘 다 개구리가 먹으니까 개구리한테 모이는 거야.',{previous:second.reply,notes:[first.note,second.note]});
+  assert.equal(third.note,'두 먹이사슬이 만나는 곳 · 개구리');
+  assert.match(third.reply,/두 사슬을 이어/);
+});

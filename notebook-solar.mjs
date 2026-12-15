@@ -2,7 +2,7 @@ import {supportSignal} from './coaching.js';
 import {privateTurn, safetyReply} from './open-chat.mjs';
 import {safeFoodReply} from './lesson-safety.mjs';
 import {studentVoice} from './student-voice.js';
-import {sameMemo,teachLocally} from './notebook-tutor.js';
+import {convergenceQuestion,sameMemo,sharedEater,teachLocally} from './notebook-tutor.js';
 
 export const notebookFallback={mode:'노트 기본',answer:'',note:'',shareable:false,sources:[]};
 
@@ -19,7 +19,7 @@ const system=evidence=>[
   'reaction에는 방금 이해한 점이나 헷갈린 부분을 30자 안팎의 한 문장으로 적어. 상대가 말한 핵심 낱말을 써서 구체적으로 반응해.',
   'followUp에는 그 말에 이어 더 배우고 싶은 점 한 가지만 30자 안팎으로 물어봐. 마지막은 물음표야. 자료에서 답할 수 있는 질문을 골라.',
   'previous의 마지막 질문과 notes를 읽어. 한 낱말로 답해도 직전 질문에서 빠진 주어와 관계를 복원해. 이미 알게 된 사실이나 방금 답한 질문은 되묻지 마. 그 사실에서 이어지는 새로운 까닭, 다른 사례, 변화 중 하나를 물어봐.',
-  /먹이|먹는|먹히는/u.test(evidence.join(' '))&&'누가 무엇을 먹는지 설명하면 note는 먹히는 생물 → 먹는 생물 순서로 간결하게 써. 여러 관계는 / 로 나눠. 예를 들어 개구리가 메뚜기를 먹는다고 처음 설명하면 “메뚜기 → 개구리”로 적고 “개구리는 또 뭘 먹어?”라고 물어봐. 이 질문에 “애벌레”라고 답하면 자료에서 확인한 뒤 “애벌레 → 개구리”라고 적고, 두 화살표가 모이는 까닭처럼 다음 내용을 물어봐. 이 예의 생물과 관계를 다른 수업에 섞지 마.',
+  /먹이|먹는|먹히는/u.test(evidence.join(' '))&&'누가 무엇을 먹는지 설명하면 note는 먹히는 생물 → 먹는 생물 순서로 간결하게 써. 여러 관계는 / 로 나눠. 예를 들어 개구리가 메뚜기를 먹는다고 처음 설명하면 “메뚜기 → 개구리”로 적고 “개구리는 또 뭘 먹어?”라고 물어봐. 이 질문에 “애벌레”라고 답하면 자료에서 확인한 뒤 “애벌레 → 개구리”라고 적고, 두 화살표가 모이는 까닭처럼 다음 내용을 물어봐. 이미 배운 먹이를 다시 적거나 또 다른 먹이를 묻지 마. 이 예의 생물과 관계를 다른 수업에 섞지 마.',
   '오개념이면 동의하거나 내용을 반복하지 말고 자료 속 단서로 다시 물어봐. 질문이나 잡담이면 수업으로 부드럽게 돌아와. 개인정보를 묻지 마.',
   'kind는 정확한 설명이면 explanation, 질문이면 question, 잡담이면 chat, 잘못된 설명이면 misconception, 판단하기 어려우면 unsure야.',
   'note는 explanation일 때만 방금 배운 핵심을 새로운 표현으로 짧게 다시 구성한 한 줄이야. 60자 이내로 쓰고 라벨, 인용, 원문 복사, 끝만 자르기, 단순 어미 변경은 금지야.',
@@ -97,11 +97,12 @@ export function notebookReply(choice,input,allowed){
   const {question,evidence,notes,previous}=input.data;
   const material=evidence.join(' ');
   const lastQuestion=text=>compact(text.split(/[.!。！]/u).at(-1));
-  if(previous&&lastQuestion(spoken)===lastQuestion(previous))return reject('repeat');
+  const repeated=previous&&lastQuestion(spoken)===lastQuestion(previous);
   if(/(?:요|죠|니다|니까)[.!?。！？]/u.test(spoken)||
     ![spoken,...(note?[note]:[])].every(text=>safe(text,allowed)&&consistent(text,material)))return reject('review');
   const asks=/^(?:왜(?!냐하면)|어떻게|무슨뜻)|(?:뭐야|뭐지|뭘까|맞아|맞지|알려줘|설명해줘|해줄래|모르겠어|일까|인가요|왜그래|어떻게돼)$/u.test(compact(question))||/[?？]/u.test(question);
   if(kind!=='explanation'){
+    if(repeated)return reject('repeat');
     if(note)return reject('kind');
     return {mode:'노트 대화',answer:spoken,note:'',shareable:false,sources:[]};
   }
@@ -109,15 +110,22 @@ export function notebookReply(choice,input,allowed){
   const supported=text=>text&&!sameMemo(text,question)&&!notes.some(old=>sameMemo(old,text))&&
     input.relevant(text)&&((input.continuation&&sameMemo(text,input.continuation))||
     (input.related&&input.fromStudent(text)&&isRewrite(question,text)));
-  // Preserve a valid spoken reply if the model copied the student's wording.
-  // A substitute memo must itself pass evidence, safety and novelty checks.
-  if(!supported(note)){
-    const concise=input.local?.note;
-    if(!supported(concise)||!safe(concise,allowed)||!consistent(concise,material)||
-       (note&&isRewrite(question,note)&&!input.fromStudent(note)))return reject('grounding-check');
-    return {mode:'노트 대화',answer:spoken,note:concise,shareable:false,sources:[]};
+  // Prefer the learner's single verified arrow, even when the AI added
+  // another relationship from the examples. Never copy that extra fact.
+  const concise=input.local?.note;
+  const singleLink=/^[가-힣]+ → [가-힣]+$/u.test(concise)&&supported(concise);
+  const memo=singleLink||!supported(note)?concise:note;
+  if(!supported(memo)||!safe(memo,allowed)||!consistent(memo,material))return reject('grounding-check');
+  const eater=singleLink&&sharedEater(memo,notes,material);
+  // Advance to the reason the arrows converge instead of asking for a
+  // third example once both foods in the picture have been explained.
+  if(eater&&statement&&!/두화살표.*(?:왜|까닭)/u.test(compact(previous))){
+    const next=studentVoice(statement.replace(/([가-힣])$/u,'$1.')+' '+convergenceQuestion(eater));
+    if(next.length<=100&&safe(next,allowed)&&consistent(next,material))
+      return {mode:'노트 대화',answer:next,note:memo,shareable:false,sources:[]};
   }
-  return {mode:'노트 대화',answer:spoken,note,shareable:false,sources:[]};
+  if(repeated)return reject('repeat');
+  return {mode:'노트 대화',answer:spoken,note:memo,shareable:false,sources:[]};
 }
 
 export async function solarNotebook(input,{apiKey,model,endpoint,timeout,allowed}){
