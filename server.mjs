@@ -1,5 +1,6 @@
 import {studentChat, setChatMode, setChatSharing, clearChat, addChatTurn, chatOverview} from './chat-policy.js';
 import {privateTurn, safetyReply, openChat} from './open-chat.mjs';
+import {notebookInput,notebookFallback,solarNotebook} from './notebook-solar.mjs';
 import {normalizePlan} from './plan-rules.js';
 import {localPlanStore, savePlans, removePlan} from './plan-store.mjs';
 import {workingLesson, readyToStart, planMaterial} from './plan-material.js';
@@ -58,7 +59,7 @@ const localState = { liveSessions: new Map(), studentPractices: new Map() };
 export const classContext = new AsyncLocalStorage();
 const state = () => classContext.getStore() || localState;
 const clientIp = req => req.clientIp || req.socket.remoteAddress || 'unknown';
-const PUBLIC_FILES = new Set(['notebook.js','notebook.css','student-voice.js','catchup.js','catchup.css','word-hunt.js','walkthrough.js','walkthrough.css','index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-planner.js','planner-data.js','plan-material.js','plan-rules.js','plan-suggestions.js','plan-editor.js','plan-editor.css','planner.css','chat-policy.js','chat-monitor.js','chat-monitor.css','student-chat.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
+const PUBLIC_FILES = new Set(['notebook.js','notebook-tutor.js','notebook.css','student-voice.js','catchup.js','catchup.css','word-hunt.js','walkthrough.js','walkthrough.css','index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-planner.js','planner-data.js','plan-material.js','plan-rules.js','plan-suggestions.js','plan-editor.js','plan-editor.css','planner.css','chat-policy.js','chat-monitor.js','chat-monitor.css','student-chat.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
   'garden.js','garden-profile.js','studio.css','woodland.css','insights.js','sprout-art.js','sprout-art.css','forest.svg','classroom.js','mystery.js','mystery-art.js','canopy.js']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
@@ -1040,6 +1041,9 @@ async function answer(req, res) {
   try { payload = await readBody(req); }
   catch (error) { return json(res, error.message === 'BODY_TOO_LARGE' ? 413 : 400, { error: '질문을 읽지 못했어요. 짧게 다시 적어 주세요.' }); }
   const token=payload?.studentToken;
+  const notebook=payload?.dialogue?.task==='notebook';
+  if(notebook&&token!=null&&(typeof token!=='string'||token.length<40))
+    return json(res,403,{error:'개인 링크를 확인해 주세요.'});
   let linked;
   if(typeof token==='string'&&(token.length>=40||payload.chat)){
     if(token.length<40||token.length>80)return json(res,403,{error:'개인 링크를 확인해 주세요.'});
@@ -1050,7 +1054,10 @@ async function answer(req, res) {
   const live=linked&&liveSessionFor(linked.record.classId);
   const number=linked?.student.number;
   const policy=linked?studentChat(live,number):{mode:payload?.chat?.mode||'lesson'};
-  if(policy.mode==='pause')return json(res,200,pausedAnswer);
+  const paused=notebook?{...pausedAnswer,note:'',shareable:false}:pausedAnswer;
+  if(policy.mode==='pause')return json(res,200,paused);
+  const materialsAt=linked?.record.materialsAppliedAt;
+  const currentLesson=live?.lesson||linked?.record.today;
   if(linked){
     const materials=linked.record.appliedMaterials||DEFAULT_LESSONS;
     let start=live?.lesson||linked.record.today,end=start;
@@ -1062,9 +1069,11 @@ async function answer(req, res) {
     });
   }
   const question=typeof payload?.question==='string'?payload.question.trim():'';
-  const support=question.length<=MAX_QUESTION&&supportSignal(question);
+  // The private notebook has its own safety checks and fallback. Even a
+  // rejected attempt must not become a shared turn or a live guard count.
+  const support=!notebook&&question.length<=MAX_QUESTION&&supportSignal(question);
   if(support)return json(res,200,{mode:'redirect',shareable:false,answer:supportMessage[support],sources:[]});
-  const guard=question.length<=MAX_QUESTION&&guardCategory(question);
+  const guard=!notebook&&question.length<=MAX_QUESTION&&guardCategory(question);
   if(linked&&guard&&(guard==='injection'||policy.mode==='lesson'))await countLiveGuard(token,guard);
   const startedAt=live?.startedAt;
   const consenting=policy.sharing&&live?.participants[number]?.joined&&payload.chat?.sharing===true&&
@@ -1076,7 +1085,7 @@ async function answer(req, res) {
     const result={writeHead(code){this.code=code;},end(data){this.data=JSON.parse(data);}};
     await answerContent(payload,result,policy.mode==='open');
     const {code,data}=result;
-    const shareable=Boolean(payload?.chat&&code===200&&payload.dialogue?.task!=='teach'&&
+    const shareable=Boolean(!notebook&&payload?.chat&&code===200&&payload.dialogue?.task!=='teach'&&
       ['자유 대화','Solar 답변','자료 검색'].includes(data.mode)&&
       [question,data.answer].every(value=>!privateTurn(value)&&!safetyReply(value)&&!unsafePlanText(value)));
     if(payload?.chat&&code===200)data.shareable=shareable;
@@ -1087,6 +1096,8 @@ async function answer(req, res) {
         const active=req.withChat?fresh.record.live:liveSessionFor(fresh.record.classId);
         const current=active?.expiresAt>Date.now()?active:null;
         const now=studentChat(current,number);
+        if(notebook&&(current?.startedAt!==startedAt||fresh.record.materialsAppliedAt!==materialsAt||
+          (current?.lesson||fresh.record.today)!==currentLesson))return false;
         if(now.mode==='pause'||(now.mode==='lesson'&&policy.mode==='open'))return false;
         if(shareable&&consenting&&current?.startedAt===startedAt&&current?.participants[number]?.joined){
           addChatTurn(current,number,{question,answer:data.answer,mode:data.mode,at:Date.now(),epoch:policy.epoch});
@@ -1094,7 +1105,7 @@ async function answer(req, res) {
         return true;
       };
       const allowed=req.withChat?await req.withChat(finish):finish(await getClassDb());
-      if(!allowed)return json(res,200,pausedAnswer);
+      if(!allowed)return json(res,200,paused);
     }
     return json(res,code,data);
   }
@@ -1105,6 +1116,21 @@ async function answer(req, res) {
 const pausedAnswer={mode:'paused',answer:'선생님이 AI 대화를 잠시 멈췄어. 퀴즈는 계속 풀 수 있어.',sources:[]};
 
 async function answerContent(payload,res,open){
+  if(payload?.dialogue?.task==='notebook'){
+    const question=typeof payload.question==='string'?payload.question.trim():'';
+    const apiKey=process.env.UPSTAGE_API_KEY;
+    if(!question||question.length>MAX_QUESTION||!apiKey||solarInFlight>=MAX_SOLAR_IN_FLIGHT)
+      return json(res,200,notebookFallback);
+    const input=notebookInput({question,dialogue:payload.dialogue,lessons:cleanLessons(payload.lessons),open},
+      safeDialogueText,usefulLessonReply);
+    if(!input)return json(res,200,notebookFallback);
+    solarInFlight++;
+    try{
+      const reply=await solarNotebook(input,{apiKey,model:MODEL,endpoint:UPSTAGE_URL,
+        timeout:SOLAR_TIMEOUT_MS,allowed:safeDialogueText});
+      return json(res,200,reply);
+    }finally{solarInFlight--;}
+  }
   if (payload?.coaching && payload.question===undefined) return languageFeedback(res,payload.coaching);
   const question = typeof payload?.question === 'string' ? payload.question.trim() : '';
   if (!question || question.length > MAX_QUESTION) return json(res, 400, { error: `질문은 1~${MAX_QUESTION}자 사이로 적어 주세요.` });
@@ -1196,7 +1222,7 @@ async function answerContent(payload,res,open){
     if (!usefulLessonReply(text, sources, lessons)) return json(res, 200, { mode: '자료 검색', reason: 'grounding-check', answer: `${fallback}\n\n생성 답변에 인용 자료 밖의 표현이 있어 원문으로 안내했어요.`, sources });
     return json(res, 200, { mode: 'Solar 답변', model: MODEL, answer: studentVoice(text), sources });
   } catch {
-    return json(res, 200, { mode: '자료 검색', reason: 'solar-error', answer: turn?fallback:`${fallback}\n\nSolar 연결이 되지 않아 자료 원문으로 안내했어요.`, sources });
+    return json(res, 200, { mode: '자료 검색', reason: 'solar-error', answer: turn?fallback:`${fallback}\n\n연결이 어려워 수업 자료에서 찾은 내용을 보여 줄게.`, sources });
   } finally { clearTimeout(timeout); solarInFlight = Math.max(0, solarInFlight - 1); }
 }
 
@@ -1208,8 +1234,8 @@ async function generateLessonDraft(req,res){
   if(!source||source.length>8_000||!validToday(lesson))return json(res,400,{error:'1~5차시와 1~8,000자 원문을 확인해 주세요.'});
   if(hasPersonalInfo(source))return json(res,400,{error:'원문에 이름·연락처 등 개인정보가 있어 초안을 만들지 않았어요. 지우고 다시 시도해 주세요.'});
   if(hasOverrideAttempt(source)||guardCategory(source)==='injection')return json(res,400,{error:'원문에 AI 지시문처럼 보이는 내용이 있어 초안을 만들지 않았어요. 학생 자료만 남기고 다시 시도해 주세요.'});
-  const apiKey=process.env.UPSTAGE_API_KEY;if(!apiKey)return json(res,503,{error:'Solar 초안 생성이 설정되지 않았어요. 기존 편집과 TXT 정리는 계속 사용할 수 있어요.'});
-  if(solarInFlight>=MAX_SOLAR_IN_FLIGHT)return json(res,503,{error:'Solar 요청이 많아요. 잠시 후 다시 시도해 주세요.'});
+  const apiKey=process.env.UPSTAGE_API_KEY;if(!apiKey)return json(res,503,{error:'AI 초안 생성이 설정되지 않았어요. 기존 편집과 TXT 정리는 계속 사용할 수 있어요.'});
+  if(solarInFlight>=MAX_SOLAR_IN_FLIGHT)return json(res,503,{error:'AI 요청이 많아요. 잠시 후 다시 시도해 주세요.'});
   const {heading,title:sourceTitle,sentences}=lessonSource(source);
   if(!sentences.length)return json(res,400,{error:'제목 아래에 수업 내용을 넣어 주세요.'});
   const numberedSource=sentences.slice(0,40).map((text,index)=>({id:index+1,text}));
@@ -1331,8 +1357,8 @@ async function learningInsight(req,res){
   }
   if(!plan)return json(res,400,{error:'수업 자료와 응답 집계를 확인하고 개인정보·링크·지시문을 지워 주세요.'});
   const apiKey=process.env.UPSTAGE_API_KEY;
-  if(!apiKey)return json(res,503,{error:'Solar 연결 설정이 필요해요. 현재 퀴즈 기록은 그대로 확인할 수 있어요.'});
-  if(solarInFlight>=MAX_SOLAR_IN_FLIGHT)return json(res,503,{error:'Solar 요청이 많아요. 잠시 후 다시 시도해 주세요.'});
+  if(!apiKey)return json(res,503,{error:'AI 연결 설정이 필요해요. 현재 퀴즈 기록은 그대로 확인할 수 있어요.'});
+  if(solarInFlight>=MAX_SOLAR_IN_FLIGHT)return json(res,503,{error:'AI 요청이 많아요. 잠시 후 다시 시도해 주세요.'});
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),LESSON_DRAFT_TIMEOUT_MS);
   solarInFlight++;
@@ -1341,7 +1367,7 @@ async function learningInsight(req,res){
       method:'POST',headers:{authorization:'Bearer '+apiKey,'content-type':'application/json'},
       body:JSON.stringify({...plan.request,model:MODEL}),signal:controller.signal
     });
-    if(!response.ok)return json(res,502,{error:'Solar에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.'});
+    if(!response.ok)return json(res,502,{error:'AI에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.'});
     const choice=(await response.json())?.choices?.[0];
     const text=choice?.message?.content;
     const insight=typeof text==='string'&&(!choice.finish_reason||choice.finish_reason==='stop')&&plan.read(text);
@@ -1349,7 +1375,7 @@ async function learningInsight(req,res){
     return json(res,200,{mode:'Solar',insight});
   }catch{
     if(controller.signal.aborted)return json(res,504,{error:'응답 시간이 길어졌어요. 잠시 후 다시 시도해 주세요.'});
-    return json(res,502,{error:'Solar의 응답을 읽지 못했어요. 잠시 후 다시 시도해 주세요.'});
+    return json(res,502,{error:'AI의 응답을 읽지 못했어요. 잠시 후 다시 시도해 주세요.'});
   }finally{
     clearTimeout(timeout);
     solarInFlight--;

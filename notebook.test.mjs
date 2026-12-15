@@ -1,114 +1,183 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPages,lettering,makeNotebook} from './notebook.js';
+import {createConversation,lettering,makeNotebook} from './notebook.js';
+import {DEFAULT_LESSONS} from './default-lessons.js';
 
-test('노트의 쪽을 넘기고 고쳐도 다른 쪽을 바꾸지 않으며 대화가 끝나면 모두 비운다',()=>{
-  const pages=createPages();
-  assert.equal(pages.write('   '),false);
-  assert.equal(pages.write('가'.repeat(241)),false);
-  assert.equal(pages.count,0);
-  assert.equal(pages.write('  첫 생각  '),true);
-  assert.equal(pages.write('나'.repeat(240)),true);
-  assert.equal(pages.turn(-1),'첫 생각');
-  assert.equal(pages.turn(-1),'첫 생각');
-  assert.ok(pages.write('다시 생각해 보니',true));
-  assert.equal(pages.count,2);
-  assert.equal(pages.turn(1),'나'.repeat(240));
-  assert.equal(pages.turn(1),'나'.repeat(240));
-  assert.equal(pages.turn(-1),'다시 생각해 보니');
-  pages.clear();
-  assert.equal(pages.count,0);
-  assert.equal(pages.index,-1);
-  assert.equal(pages.turn(1),'');
+test('학생 발화와 요약 메모를 따로 관리하고 복사·중복 메모와 대화 원문 재전송을 막는다',()=>{
+  const book=createConversation();
+  const text='개구리가 메뚜기를 먹어.';
+  book.say(text,'student');
+  assert.equal(book.record(text,{note:' 개구리가 메뚜기를 먹어! '}),-1);
+  assert.equal(book.record(text,{note:'메뚜기 → 개구리'}),0);
+  assert.equal(book.record('다른 설명',{note:'메뚜기→개구리'}),-1);
+  assert.equal(book.messages[0].text,text);
+  assert.equal(book.notes[0].text,'메뚜기 → 개구리');
+  assert.equal(book.context(true).previous,'');
+  for(const note of ['애벌레 → 개구리','개구리 → 뱀','풀 → 메뚜기'])book.record('설명',{note});
+  book.say('어느 쪽이야?');
+  assert.deepEqual(book.context(true,0),{previous:'어느 쪽이야?',revising:true,
+    notes:['개구리 → 뱀','풀 → 메뚜기','메뚜기 → 개구리']});
+  book.clear();
+  assert.equal(book.messages.length+book.notes.length,0);
   assert.deepEqual(lettering('개구리🐸👩‍🏫'),['개','구','리','🐸','👩‍🏫']);
 });
 
-function exercise(t,reduced=false){
-  const roots=[],events=[];
-  let tick;
+function exercise(t,config={}){
+  const roots=[],events=[],requests=[];
+  let tick,paused=false;
   function element(){
-    return {dataset:{},focus(){},setAttribute(){},addEventListener(event,fn){this[event+'Handler']=fn;}};
+    return {dataset:{},value:'',children:[],classList:{add(){},toggle(){}},
+      focus(){},setAttribute(){},addEventListener(event,fn){this[event+'Handler']=fn;},
+      append(...items){for(const item of items){this.children.push(item);item.parentElement=this;}},
+      replaceChildren(...items){this.children=[];this.append(...items);},
+      remove(){this.removed=true;if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(item=>item!==this);}
+    };
   }
   const document={body:{append(el){roots.push(el);}},createElement(){
-    const children=new Map(),buttons=[element(),element()];
+    const children=new Map();
     return Object.assign(element(),{
       querySelector(selector){
         if(!children.has(selector))children.set(selector,element());
         return children.get(selector);
       },
-      querySelectorAll:()=>buttons,
-      showModal(){this.open=true;},close(){this.open=false;},remove(){this.removed=true;}
+      showModal(){this.open=true;},close(){this.open=false;}
     });
   }};
   for(const [name,value] of Object.entries({
-    document,matchMedia:()=>({matches:reduced}),
+    document,matchMedia:query=>({matches:query.includes('reduced-motion')&&config.reduced}),
     requestAnimationFrame:fn=>{tick=fn;return 1;},cancelAnimationFrame:()=>{tick=null;}
   })){
     const old=Object.getOwnPropertyDescriptor(globalThis,name);
     Object.defineProperty(globalThis,name,{configurable:true,value});
     t.after(()=>{if(old)Object.defineProperty(globalThis,name,old);else delete globalThis[name];});
   }
-  const notebook=makeNotebook({face:mood=>mood,check:value=>['private','help','safety'].includes(value)?value:null,
-    onSupport:(...args)=>events.push(args),onWrite:(...args)=>events.push(args)});
+  const notebook=makeNotebook({face:mood=>mood,check:value=>['private','help','safety','blocked'].includes(value)?value:null,
+    onSupport:(...args)=>events.push(args),onWrite:(...args)=>events.push(args),
+    canUseAI:()=>!paused,ask(data,signal){requests.push(data);return config.ask?.(data,signal)??{mode:'노트 기본'};}
+  });
   function open(){
-    notebook.open({subject:'과학',title:'먹이그물',keySentence:'먹이사슬이 얽혀 있어요.'},'3차시');
+    notebook.open(DEFAULT_LESSONS[2],'3차시');
     return roots.at(-1);
   }
   const get=selector=>roots.at(-1).querySelector(selector);
+  const memos=()=>get('.nb-notes').children.map(row=>row.children[0].textContent);
+  const chat=()=>get('.nb-log').children.map(row=>row.children.at(-1).textContent);
   function teach(value){
     get('textarea').value=value;
     get('textarea').inputHandler();
-    get('form').submitHandler({preventDefault(){}});
+    return get('form').submitHandler({preventDefault(){}});
   }
-  return {notebook,open,get,teach,events,step:ms=>tick(performance.now()+ms)};
+  return {notebook,open,get,teach,events,requests,chat,memos,step:ms=>tick(performance.now()+ms),
+    pause(value){paused=value;notebook.refresh();}};
 }
 
-test('초록이가 한 글자씩 필기하고 고쳐 쓰기와 바로 보기를 지원한다',t=>{
-  const {notebook,open,get,teach,events,step}=exercise(t);
+test('처음부터 AI와 대화하고 필기 중에도 연이어 말하며 노트에는 답의 요점만 남는다',async t=>{
+  const {open,get,teach,events,requests,chat,memos,step}=exercise(t,{ask:({text})=>text==='애벌레'
+    ?{mode:'노트 대화',answer:'두 화살표의 끝이 같네. 왜 그럴까?',note:'애벌레 → 개구리'}
+    :{mode:'노트 대화',answer:'메뚜기에서 출발하는구나. 개구리는 또 뭘 먹어?',note:'메뚜기 → 개구리'}});
   const dialog=open();
-  assert.equal(get('.nb-subject').textContent,'과학 · 3차시 · 먹이그물');
-  const text='개구리가 메뚜기를 먹어. 🐸';
-  teach(text);
+  assert.doesNotMatch(dialog.innerHTML,/Solar|role="switch"/i);
+  assert.equal(get('.nb-subject').textContent,'과학 · 3차시 · 먹이그물로 연결하기');
+  const text='개구리가 메뚜기를 먹기 때문에 메뚜기에서 개구리로 그려.';
+  await teach(text);
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].previous,chat()[0]);
+  assert.equal(chat()[1],text);
+  assert.match(chat()[2],/또 뭘 먹어/);
   assert.equal(dialog.dataset.phase,'write');
-  step(250);
-  const part=get('.nb-lines').textContent;
-  assert.ok(part.length>0&&part.length<text.length&&text.startsWith(part));
-  step(6000);
+  step(210);
+  const part=memos()[0];
+  assert.ok(part&&part.length<'메뚜기 → 개구리'.length&&'메뚜기 → 개구리'.startsWith(part));
+  await teach('애벌레');
+  assert.deepEqual(requests[1],{text:'애벌레',previous:chat()[2],notes:['메뚜기 → 개구리'],revising:false});
+  step(6500);
   assert.equal(dialog.dataset.phase,'read');
-  assert.equal(get('.nb-lines').textContent,text);
-  assert.equal(get('details p').textContent,'먹이사슬이 얽혀 있어요.');
-  get('.nb-edit').onclick();
-  assert.equal(get('textarea').value,text);
-  teach('개구리는 애벌레도 먹어.');
+  assert.deepEqual(memos(),['메뚜기 → 개구리','애벌레 → 개구리']);
+  assert.equal(chat().length,5);
+  assert.deepEqual(events,[[],[]]);
+});
+
+test('연결 실패 시 기기에서 이어 가고 연필로 고친 한 항목만 바꾼다',async t=>{
+  const {notebook,open,get,teach,events,memos,chat}=exercise(t,{ask(){throw Error('offline');}});
+  const dialog=open();
+  await teach('개구리는 메뚜기를 먹어.');
   get('.nb-skip').onclick();
-  assert.equal(get('.nb-lines').textContent,'개구리는 애벌레도 먹어.');
-  assert.deepEqual(events,[[]]);
+  await teach('애벌레');
+  get('.nb-skip').onclick();
+  assert.deepEqual(memos(),['메뚜기 → 개구리','애벌레 → 개구리']);
+  get('textarea').value='쓰던 말';
+  get('.nb-notes').children[0].children[1].onclick();
+  assert.equal(get('textarea').value,'개구리는 메뚜기를 먹어.');
+  await teach('뱀이 개구리를 먹어.');
+  get('.nb-skip').onclick();
+  assert.equal(get('textarea').value,'쓰던 말');
+  assert.deepEqual(memos(),['개구리 → 뱀','애벌레 → 개구리']);
+  assert.equal(get('details p').textContent,DEFAULT_LESSONS[2].keySentence);
+  assert.deepEqual(events,[[],[]]);
   get('.nb-close').onclick();
   assert.equal(open().dataset.phase,'read');
   dialog.closeHandler();
-  assert.equal(get('.nb-lines').textContent,'개구리는 애벌레도 먹어.');
-  notebook.clear();
-  assert.equal(open().dataset.phase,'listen');
-  assert.equal(get('textarea').value,'');
+  assert.equal(chat().length,7);
+  assert.deepEqual(memos(),['개구리 → 뱀','애벌레 → 개구리']);
+  notebook.clear();open();
+  assert.equal(chat().length,1);
+  assert.deepEqual(memos(),[]);
 });
 
-test('노트는 동작 줄이기 설정을 따르며 개인정보를 차단하고 도움 종류만 전달한다',t=>{
-  const {open,get,teach,events}=exercise(t,true);
+test('인사·질문에는 대화만 이어 가고 도움 요청과 개인정보는 대화나 AI에 남기지 않는다',async t=>{
+  const {open,get,teach,events,requests,chat,memos}=exercise(t,{reduced:true});
   const dialog=open();
-  teach('private');
-  assert.equal(get('.nb-error').hidden,false);
-  assert.equal(dialog.dataset.phase,'listen');
-  teach('내 설명 <그림>');
+  await teach('private');assert.equal(get('.nb-error').hidden,false);
+  await teach('blocked');
+  await teach('   ');
+  await teach('가'.repeat(241));
+  assert.equal(requests.length,0);
+  await teach('안녕!');
+  await teach('먹이그물이 뭐야?');
+  assert.equal(chat().length,5);
+  assert.deepEqual(memos(),[]);
+  await teach('개구리가 메뚜기를 먹어.');
   assert.equal(dialog.dataset.phase,'read');
-  assert.equal(get('.nb-lines').textContent,'내 설명 <그림>');
   for(const type of ['help','safety']){
     const current=open();
-    get('.nb-more').onclick();
-    teach(type);
+    await teach(type);
     assert.equal(current.removed,true);
     assert.equal(get('textarea').value,'');
     open();
-    assert.equal(get('.nb-lines').textContent,'내 설명 <그림>');
+    assert.deepEqual(memos(),['메뚜기 → 개구리']);
+    assert.equal(chat().length,7);
   }
+  assert.equal(requests.length,3);
   assert.deepEqual(events,[[],['help'],['safety']]);
+});
+
+test('교사 일시정지 중에는 AI 요청이 없고 재개해도 그때의 메모를 전송하지 않는다',async t=>{
+  const {open,teach,requests,memos,pause}=exercise(t,{reduced:true});
+  open();pause(true);
+  await teach('개구리가 메뚜기를 먹어.');
+  assert.deepEqual(memos(),['메뚜기 → 개구리']);
+  assert.equal(requests.length,0);
+  pause(false);
+  await teach('개구리가 애벌레를 먹어.');
+  assert.deepEqual(requests,[{text:'개구리가 애벌레를 먹어.',previous:'',notes:[],revising:false}]);
+});
+
+test('뒤늦게 도착한 답이 다른 대화나 일시정지한 화면에 들어가지 않는다',async t=>{
+  let release,signal;
+  const {notebook,open,teach,memos,pause,chat}=exercise(t,{reduced:true,ask:(_,s)=>{
+    signal=s;return new Promise(resolve=>{release=resolve;});
+  }});
+  for(const action of ['pause','reset']){
+    open();
+    const pending=teach('개구리가 메뚜기를 먹어.');
+    if(action==='pause')pause(true);
+    else {notebook.clear();open();}
+    assert.equal(signal.aborted,true);
+    release({mode:'노트 대화',answer:'이전 대화',note:'이전 노트'});
+    await pending;
+    assert.ok(!chat().includes('이전 대화'));
+    assert.ok(!memos().includes('이전 노트'));
+    if(action==='reset')assert.equal(chat().length,1);
+    pause(false);
+  }
 });

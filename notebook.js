@@ -1,26 +1,6 @@
-// A page belongs to the student in the current conversation, not the class.
+import {teachLocally,sameMemo} from './notebook-tutor.js';
+
 const LIMIT=240;
-export function createPages(){
-  const pages=[];
-  let index=-1;
-  return {
-    get count(){return pages.length;},
-    get index(){return index;},
-    get current(){return pages[index]??'';},
-    turn(offset){
-      if(Number.isInteger(offset)&&pages[index+offset]!==undefined)index+=offset;
-      return this.current;
-    },
-    write(value,revise=false){
-      const text=value.trim();
-      if(!text||text.length>LIMIT)return false;
-      if(revise&&index>=0)pages[index]=text;
-      else index=pages.push(text)-1;
-      return true;
-    },
-    clear(){pages.length=0;index=-1;}
-  };
-}
 
 // The tip and fingers move together. The three strokes on the little book
 // use the same path and timing as the pencil above them.
@@ -55,45 +35,98 @@ const desk=`<svg viewBox="0 0 184 79" class="nb-desk" aria-hidden="true">
   </g>
 </svg>`;
 
+const pen='<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m4 16 12-12q2-2 4 0t0 4L8 20l-5 1Z"/><path d="m14 6 4 4M4 16l4 4"/></svg>';
 const template=`
-  <header><h2 id="nbTitle">초록이에게 가르쳐주기</h2><button type="button" class="nb-close" aria-label="노트 닫기">×</button></header>
-  <div class="nb-content">
-    <div class="nb-scene" aria-hidden="true"><div class="nb-bud"></div>${desk}</div>
-    <div class="nb-subject"></div>
-    <p class="nb-caption" role="status"></p>
-    <form class="nb-form">
-      <label class="visually-hidden" for="nbExplanation">내가 초록이에게 가르쳐 줄 내용</label>
-      <textarea id="nbExplanation" maxlength="${LIMIT}" rows="4" autocomplete="off" spellcheck="false" placeholder="오늘 배운 내용을 내 말로 설명해 봐." required></textarea>
-      <div class="nb-meter"><span>이름이나 연락처는 빼 줘.</span><output aria-live="off"></output></div>
-      <p class="nb-error" role="alert" hidden></p>
-      <div class="nb-actions"><button type="button" class="nb-back">노트 보기</button><button class="nb-primary" type="submit" disabled>가르쳐주기</button></div>
-    </form>
-    <section class="nb-paper" hidden aria-label="초록이가 적은 노트">
-      <div class="nb-pager"><button type="button" aria-label="이전 쪽">‹</button><strong></strong><button type="button" aria-label="다음 쪽">›</button></div>
-      <p class="nb-lines"></p>
+  <header>
+    <div><h2 id="nbTitle">초록이에게 가르쳐주기</h2><p class="nb-subject"></p></div>
+    <button type="button" class="nb-close" aria-label="가르쳐주기 닫기">×</button>
+  </header>
+  <div class="nb-workspace">
+    <section class="nb-chat" aria-label="초록이와 대화">
+      <div class="nb-log" role="log" aria-label="가르쳐주기 대화" tabindex="0"></div>
+      <form class="nb-form">
+        <div class="nb-tools">
+          <button type="button" class="nb-prompt">다른 질문 해 줘</button>
+          <div class="nb-revising" hidden><span></span><button type="button" class="nb-cancel">취소</button></div>
+          <output aria-live="off"></output>
+        </div>
+        <div class="nb-compose">
+          <label class="visually-hidden" for="nbExplanation">초록이에게 설명하기</label>
+          <textarea id="nbExplanation" maxlength="${LIMIT}" rows="2" autocomplete="off" placeholder="내 말로 설명해 줘." required></textarea>
+          <button type="submit" class="nb-send" aria-label="설명 보내기" disabled><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+        </div>
+        <p class="nb-error" role="alert" hidden></p>
+        <p id="nbPrivacy"></p>
+      </form>
     </section>
-    <button type="button" class="nb-skip" hidden>바로 보기</button>
-    <div class="nb-review" hidden>
-      <details><summary>수업 자료와 비교하기</summary><p></p></details>
-      <div class="nb-actions"><button type="button" class="nb-edit">고쳐 주기</button><button type="button" class="nb-primary nb-more">한 장 더 쓰기</button></div>
-    </div>
-    <p class="nb-privacy">이 노트는 지금 이 화면에만 남아. 새 대화를 열거나 수업을 바꾸면 사라져.</p>
+    <aside class="nb-notebook" aria-label="초록이의 요약 노트">
+      <div class="nb-cover">
+        <div class="nb-scene" aria-hidden="true"><div class="nb-bud"></div>${desk}</div>
+        <div><h3>초록이의 노트</h3><p class="nb-status" role="status"></p>
+          <button type="button" class="nb-skip" hidden>바로 보기</button>
+        </div>
+      </div>
+      <div class="nb-sheet" tabindex="0" role="region" aria-label="핵심 메모">
+        <p class="nb-empty">네가 설명해 주면<br>중요한 것만 여기에 적을게.</p>
+        <ol class="nb-notes"></ol>
+      </div>
+      <details class="nb-compare"><summary>수업 자료와 비교하기</summary><p></p></details>
+    </aside>
   </div>`;
 
-// A complete Hangul syllable appears at once, including on IME keyboards.
 export function lettering(text){
   return typeof Intl.Segmenter==='function'
     ? Array.from(new Intl.Segmenter('ko',{granularity:'grapheme'}).segment(text),part=>part.segment)
     : Array.from(text);
 }
 
-export function makeNotebook({face,check,onSupport,onWrite}){
-  const pages=createPages();
-  let dialog=null,frame=0;
-  function dismiss(){
-    cancelAnimationFrame(frame);
-    if(dialog){dialog.close();dialog.remove();dialog=null;}
+function starters(lesson){
+  const topic=lesson.title||'오늘 수업';
+  if(/메뚜기\s*→\s*개구리/u.test(lesson.examples)&&/화살표/u.test(lesson.keySentence)){
+    return ['메뚜기랑 개구리 카드를 놓았어. 화살표를 어느 쪽으로 그려야 해?',
+      '개구리가 사라지면 뱀은 어떻게 될까? 그 까닭도 알려 줄래?',
+      /애벌레\s*→\s*개구리/u.test(lesson.examples)?'개구리 카드 한 장에 메뚜기랑 애벌레를 어떻게 연결해?':'먹이사슬에서 화살표는 무슨 뜻이야?'];
   }
+  return ['‘'+topic+'’에서 꼭 기억할 걸 하나만 가르쳐 줄래?',
+    '‘'+topic+'’을 처음 배우는 나한테 예를 들어 줄래?',
+    '오늘 배운 것 중에서 헷갈리기 쉬운 게 뭐야? 어떻게 구분하는지 알려 줘.'];
+}
+
+// Keep the student's words in their own speech bubbles. Each memo is a
+// separate, editable distillation. No storage or transcript sharing.
+export function createConversation(){
+  const messages=[],notes=[];
+  return {
+    messages,notes,
+    context(ai,editing){
+      // Never replay notes written while the teacher had AI paused.
+      const allowed=item=>!ai||item.shareWithAI;
+      const recent=notes.filter(allowed);
+      const target=notes[editing];
+      if(target&&allowed(target))recent.push(...recent.splice(recent.indexOf(target),1));
+      const last=messages.at(-1);
+      return {previous:last?.role==='bot'&&allowed(last)?last.text:'',
+        notes:(ai?recent.slice(-3):recent).map(item=>item.text),revising:editing>=0};
+    },
+    say(text,role='bot',shareWithAI=true){
+      const message={role,text,shareWithAI};
+      messages.push(message);
+      return message;
+    },
+    record(original,result,editing=-1,shareWithAI=true){
+      const text=result.note?.trim();
+      if(!text||text.length>80||sameMemo(text,original)||notes.some(n=>sameMemo(n.text,text)))return -1;
+      const note={text,original,shareWithAI};
+      if(notes[editing]){notes[editing]=note;return editing;}
+      return notes.push(note)-1;
+    },
+    clear(){messages.length=notes.length=0;}
+  };
+}
+
+export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Boolean(ask)}){
+  const book=createConversation();
+  let dialog=null,questionIndex=0;
   function open(lesson,number){
     if(dialog?.open)return;
     const current=dialog=document.createElement('dialog');
@@ -103,96 +136,201 @@ export function makeNotebook({face,check,onSupport,onWrite}){
     document.body.append(current);
     const find=s=>current.querySelector(s);
     const form=find('form'),input=find('textarea'),error=find('.nb-error');
-    const paper=find('.nb-paper'),review=find('.nb-review'),skip=find('.nb-skip');
-    const lines=find('.nb-lines'),caption=find('.nb-caption');
-    const back=find('.nb-back'),compare=find('details'),send=find('button[type=submit]');
-    const [prev,next]=current.querySelectorAll('.nb-pager button');
-    let revising=false;
+    const log=find('.nb-log'),sheet=find('.nb-sheet'),notes=find('.nb-notes');
+    const status=find('.nb-status'),skip=find('.nb-skip'),send=find('.nb-send');
+    const prompt=find('.nb-prompt'),revise=find('.nb-revising');
+    const questions=starters(lesson);
+    let editing=-1,frame=0,pending=null,draft='',finish=null;
     const look=mood=>{find('.nb-bud').innerHTML=face(mood);};
+    const bottom=box=>{box.scrollTop=box.scrollHeight;};
+    const alive=()=>dialog===current;
+    function dismiss(){
+      if(!alive())return;
+      dialog=null;
+      pending?.abort();
+      cancelAnimationFrame(frame);
+      if(current.open)current.close();
+      current.remove();
+    }
+    current.dismiss=dismiss;
+    find('.nb-close').onclick=dismiss;
+    current.addEventListener('close',dismiss);
     find('.nb-subject').textContent=[lesson.subject,number,lesson.title].filter(Boolean).join(' · ');
     const source=lesson.keySentence||lesson.goal||lesson.activity;
-    compare.hidden=!source;
+    find('details').hidden=!source;
     find('details p').textContent=source||'';
     function meter(){
-      send.disabled=!input.value.trim();
+      send.disabled=Boolean(pending)||!input.value.trim();
       find('output').textContent=input.value.length+' / '+LIMIT;
       error.hidden=true;
     }
-    function compose(edit=false){
-      revising=edit;paper.hidden=review.hidden=skip.hidden=true;
-      form.hidden=false;back.hidden=!pages.count;
-      current.dataset.phase='listen';
-      look('idle');
-      caption.textContent=edit?'어떻게 고치면 좋을까? 다시 알려 줘.':'오늘은 네가 선생님이야. 나한테 한 가지 가르쳐 줄래?';
-      input.value=edit?pages.current:'';
-      send.textContent=edit?'다시 가르쳐주기':'가르쳐주기';
-      meter();
-      if(current.open)input.focus();
+    current.refresh=()=>{
+      const enabled=canUseAI();
+      if(!enabled)pending?.abort();
+      find('#nbPrivacy').textContent=enabled?
+        '설명과 최근 메모, 직전 답, 수업 자료를 AI에 보내. 이름과 연락처는 빼 줘.':
+        'AI 대화가 잠시 멈췄어. 지금은 이 기기에서만 연습할 수 있어.';
+    };
+    function bubble({text,role}){
+      const row=document.createElement('div');
+      row.className='nb-row nb-'+role;
+      if(role==='bot'){
+        const avatar=document.createElement('span');
+        avatar.className='nb-avatar';avatar.setAttribute('aria-hidden','true');
+        avatar.innerHTML=face('idle');
+        row.append(avatar);
+      }
+      const words=document.createElement('p');
+      words.textContent=text;
+      row.append(words);log.append(row);bottom(log);
+      return row;
     }
-    function read(celebrate=false){
-      cancelAnimationFrame(frame);
-      current.dataset.phase='read';
-      paper.hidden=review.hidden=false;form.hidden=skip.hidden=true;
-      compare.open=false;
-      look(celebrate?'happy':'idle');
-      caption.textContent=celebrate?'다 적었어! 네가 알려 준 대로 썼는지 봐 줘.':'내가 적은 걸 같이 읽어 볼까?';
-      lines.textContent=pages.current;
-      lines.scrollTop=0;
-      find('.nb-pager strong').textContent='초록이의 노트  ·  '+(pages.index+1)+' / '+pages.count+'쪽';
-      prev.disabled=pages.index===0;next.disabled=pages.index===pages.count-1;
-      if(current.open&&celebrate)find('.nb-edit').focus({preventScroll:true});
+    function say(text,role,shareWithAI){bubble(book.say(text,role,shareWithAI));}
+    function edit(index){
+      if(pending)return;
+      finish?.();
+      if(editing<0)draft=input.value;
+      editing=index;
+      const active=editing>=0;
+      revise.hidden=!active;prompt.hidden=active;
+      if(active)find('.nb-revising span').textContent=(index+1)+'번 메모 다시 설명하기';
+      input.value=active?book.notes[index].original:draft;
+      for(const [n,row] of Array.from(notes.children).entries())row.classList.toggle('nb-selected',n===index);
+      send.setAttribute('aria-label',active?'고친 설명 보내기':'설명 보내기');
+      meter();input.focus();
     }
-    function write(){
-      if(matchMedia('(prefers-reduced-motion: reduce)').matches){read(true);return;}
+    find('.nb-cancel').onclick=()=>edit(-1);
+    function display(index=-1){
+      const count=book.notes.length;
+      find('.nb-empty').hidden=count>0;
+      notes.replaceChildren();
+      let line;
+      book.notes.forEach(({text},i)=>{
+        const row=document.createElement('li');
+        const words=document.createElement('span'),button=document.createElement('button');
+        button.type='button';button.innerHTML=pen;
+        button.setAttribute('aria-label',(i+1)+'번 메모 고쳐 주기');
+        button.title='고쳐 주기';
+        button.onclick=()=>edit(i);
+        if(index===i){line=words;row.className='nb-new';}
+        else words.textContent=text;
+        row.append(words,button);notes.append(row);
+      });
+      const done=()=>{
+        current.dataset.phase=count?'read':'listen';
+        status.textContent=count?'핵심 메모 '+count+'개':'배울 준비 끝!';
+        skip.hidden=true;
+        look(index>=0?'happy':'idle');
+      };
+      if(!line){done();bottom(sheet);return;}
+      const text=book.notes[index].text;
+      const reveal=()=>{
+        const row=line.parentElement;
+        if(row.offsetTop<sheet.scrollTop||row.offsetTop+row.offsetHeight>sheet.scrollTop+sheet.clientHeight)
+          sheet.scrollTop=Math.max(0,row.offsetTop+row.offsetHeight-sheet.clientHeight+12);
+      };
+      finish=()=>{
+        cancelAnimationFrame(frame);
+        line.textContent=text;finish=null;
+        done();reveal();
+      };
+      if(matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
       current.dataset.phase='write';
+      status.textContent='핵심만 적는 중…';
+      skip.hidden=false;
       look('idle');
-      form.hidden=review.hidden=true;paper.hidden=skip.hidden=false;
-      caption.textContent='잠깐만, 잊지 않게 노트에 적을게!';
-      lines.textContent='';lines.scrollTop=0;
-      skip.focus({preventScroll:true});
-      const glyphs=lettering(pages.current),start=performance.now();
-      const duration=Math.min(5500,1400+glyphs.length*55);
+      const glyphs=lettering(text),start=performance.now();
+      const duration=Math.min(3300,900+glyphs.length*52);
       let shown=0;
       function tick(now){
-        if(dialog!==current||current.dataset.phase!=='write')return;
+        if(!alive()||current.dataset.phase!=='write')return;
         const progress=Math.min(1,Math.max(0,(now-start)/duration));
-        const count=Math.ceil(progress*glyphs.length);
-        if(count>shown){
-          lines.textContent=glyphs.slice(0,count).join('');
-          lines.scrollTop=lines.scrollHeight;
-          shown=count;
-        }
+        const length=Math.ceil(progress*glyphs.length);
+        if(length>shown){line.textContent=glyphs.slice(0,length).join('');shown=length;reveal();}
         if(progress<1)frame=requestAnimationFrame(tick);
-        else read(true);
+        else finish?.();
       }
       frame=requestAnimationFrame(tick);
     }
+    skip.onclick=()=>finish?.();
+    prompt.onclick=()=>{
+      if(pending)return;
+      questionIndex=(questionIndex+1)%questions.length;
+      say(questions[questionIndex],'bot',canUseAI());
+      input.focus();
+    };
     input.addEventListener('input',meter);
-    form.addEventListener('submit',event=>{
-      event.preventDefault();
-      if(dialog!==current||form.hidden)return;
-      const value=input.value.trim();
-      const result=check(value);
-      if(result==='safety'||result==='help'){
-        input.value='';dismiss();onSupport(result);return;
+    input.addEventListener('keydown',event=>{
+      if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&event.keyCode!==229){
+        event.preventDefault();
+        if(!send.disabled)form.requestSubmit();
       }
-      if(result==='private'||!pages.write(value,revising)){
-        error.textContent=result==='private'?'이름이나 연락처를 지우고 다시 알려 줘.':'한 글자 이상, 240자 안으로 적어 줘.';
+    });
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(!alive())return;
+      const text=input.value.trim(),flag=check(text);
+      if(flag==='safety'||flag==='help'){
+        input.value='';dismiss();onSupport(flag);return;
+      }
+      if(pending)return;
+      if(flag||!text||text.length>LIMIT){
+        error.textContent=flag==='private'?'이름이나 연락처를 지우고 다시 알려 줘.':
+          flag?'수업 내용을 네 말로 설명해 줘.':'한 글자 이상, 240자 안으로 적어 줘.';
         error.hidden=false;input.focus();return;
       }
-      input.value='';write();
-      if(!revising&&value.length>=4)onWrite();
+      finish?.();
+      const useAI=canUseAI();
+      const local=book.context(false,editing);
+      const context=useAI?book.context(true,editing):null;
+      const correcting=editing;
+      say(text,'student',false);
+      if(editing>=0)edit(-1);
+      else input.value='';
+      input.focus();meter();
+      let result=null,sharedContext=false;
+      if(useAI){
+        const controller=pending=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),14500);
+        const wait=bubble({role:'bot',text:'네 설명을 생각하고 있어…'});
+        wait.classList.add('nb-wait');
+        current.dataset.phase='think';look('thinking');
+        status.textContent='생각하는 중…';
+        prompt.disabled=true;meter();
+        try{
+          const data=await ask({text,...context},controller.signal);
+          sharedContext=!controller.signal.aborted&&canUseAI()&&data?.mode==='노트 대화';
+          if(sharedContext&&data.answer)
+            result={reply:data.answer,note:data.note};
+        }catch{/* Continue privately when the server is unavailable. */}
+        finally{clearTimeout(timer);}
+        if(!alive())return;
+        wait.remove();pending=null;
+        prompt.disabled=false;meter();
+
+      }
+      if(!result)result=teachLocally({text,lesson,...local});
+      const index=book.record(text,result,correcting,sharedContext);
+      say(result.reply,'bot',sharedContext);
+      if(index>=0){
+        display(index);
+        if(correcting<0)onWrite();
+      }else{
+        current.dataset.phase=book.notes.length?'read':'listen';
+        status.textContent=correcting>=0?'기존 메모를 남겨 뒀어.':'듣고 있어!';
+        look('curious');
+      }
     });
-    find('.nb-edit').onclick=()=>compose(true);
-    find('.nb-more').onclick=()=>compose();
-    back.onclick=()=>read();
-    prev.onclick=()=>{pages.turn(-1);read();};
-    next.onclick=()=>{pages.turn(1);read();};
-    skip.onclick=()=>read(true);
-    find('.nb-close').onclick=dismiss;
-    current.addEventListener('close',()=>{if(dialog===current)dismiss();});
-    if(pages.count)read();else compose();
+    if(!book.messages.length)book.say('오늘은 내가 학생이야! '+questions[questionIndex]);
+    book.messages.forEach(bubble);
+    current.refresh();meter();
     current.showModal();
+    display();bottom(log);
+    if(matchMedia('(pointer: fine)').matches)input.focus();
   }
-  return {open,clear(){dismiss();pages.clear();}};
+  return {
+    open,
+    refresh(){dialog?.refresh();},
+    clear(){dialog?.dismiss();book.clear();questionIndex=0;}
+  };
 }

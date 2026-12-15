@@ -144,7 +144,7 @@ export function mountInsight(host,{materials,students,selected,ref,student,usePl
   const heading=el('strong',single?'학습 포트폴리오':'우리 반 맞춤 수업');
   const ask=el('button',null,'insight-control');
   top.append(heading,ask);
-  const note=el('small',single?'Solar 전송 · 차시별 결과와 수업 자료만':'Solar 전송 · 학급 집계와 수업 자료만');
+  const note=el('small',single?'AI 전송 · 차시별 결과와 수업 자료만':'AI 전송 · 학급 집계와 수업 자료만');
   const progress=el('p');progress.setAttribute('role','status');
   const content=el('div',null,'insight-output');
   box.append(top,note,progress,content);

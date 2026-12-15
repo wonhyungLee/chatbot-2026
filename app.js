@@ -127,7 +127,6 @@ let adaptivePractice = null;
 let diagnosticFlow = null;
 let linkedHelpState = null;
 let helpChoicesExpanded = false;
-let solarReady = false;
 let questionInFlight = false;
 let questionController = null;
 let lastTopic = '';
@@ -285,7 +284,7 @@ function studentQuizLabel(index) {
 function persistSession() { if(isDemoStudentWindow)return; sessionStorage.setItem('choroki-anonymous-progress-v1', JSON.stringify({ today: studentState.today, last: studentState.last, quizPassed: studentState.quizPassed, joined: studentState.joined, reflection: studentState.reflection, helpNote: studentState.helpNote })); }
 function restoreSession() { const saved = safeParse(sessionStorage.getItem('choroki-anonymous-progress-v1'), null); if (saved) Object.assign(studentState, saved); if (studentState.last >= studentState.today) studentState.last = Math.max(0, studentState.today - 1); }
 function showToast(message) { const prior = document.querySelector('.toast'); prior?.remove(); const toast = document.createElement('div'); toast.className = 'toast'; toast.textContent = message; document.body.append(toast); setTimeout(() => toast.remove(), 2500); }
-function setMode(mode) { const badge = document.querySelector('#answerMode'); badge.className = 'mode-badge chat-mode'; if (mode==='Solar 답변' || mode==='Solar 표현 도움') badge.classList.add('solar'); else if (mode==='수업 자료'||mode.includes('검색')) badge.classList.add('search'); else badge.classList.add('offline'); badge.textContent = mode; }
+function setMode(mode) { const badge = document.querySelector('#answerMode'); badge.className = 'mode-badge chat-mode'; if (!mode||mode==='이어서'||mode==='표현 도움') badge.classList.add('solar'); else if (mode==='수업 자료'||mode.includes('검색')) badge.classList.add('search'); else badge.classList.add('offline'); badge.textContent = mode; }
 
 function sourceHtml(index, label = '수업 자료 보기') { return `<button type="button" class="source-link" data-open-source="${index}">${escapeHTML(label)}</button>`; }
 const SOURCE_FIELD_LABELS = { goal: '배움 목표', keySentence: '핵심 문장', examples: '예시와 설명', activity: '수업 활동', assessment: '퀴즈', curriculum: '교육과정 안내' };
@@ -448,18 +447,23 @@ const garden=makeGarden(action=>{
   }
   if(action==='explore')startClueHunt();
 });
-// The student's written explanation is a private, in-memory exercise.
+// Keep this exercise separate from shared chat, even if the class is sharing.
 const notebook=makeNotebook({
   face:mood=>garden.face(mood),
   check(text){
     const signal=supportSignal(text);
     if(signal)return signal;
-    if(coachingSignal(text)?.kind==='hurt')return 'safety';
-    return hasPersonalInfo(text)?'private':null;
+    const coaching=coachingSignal(text);
+    if(coaching?.kind==='hurt')return 'safety';
+    if(hasPersonalInfo(text))return 'private';
+    return coaching||containsUnsafeLessonInstruction(text)?'blocked':null;
   },
-  onSupport(kind){
-    showStudentSupport(kind);
+  canUseAI:()=>chatState.mode!=='pause',
+  async ask({text,previous,notes,revising},signal){
+    const task={task:'notebook',lesson:studentState.today,previous,notes,revising};
+    return askMaterial(text,'',signal,null,task,{...chatState,sharing:false});
   },
+  onSupport:showStudentSupport,
   onWrite(){garden.earn('explain');}
 });
 function openNotebook(){
@@ -987,7 +991,7 @@ async function askMaterial(question,followUp,signal,coaching,dialogue,chat) {
 function showCoaching(signal, result) {
   const plan=coachingPlan(signal);
   const generated=result?.mode==='Solar 표현 도움' && Boolean(result.answer);
-  const mode=generated?'Solar 표현 도움':'표현 도움 · 기본 안내';
+  const mode=generated?'표현 도움':'표현 도움 · 기본 안내';
   setMode(mode);
   const bubble=addMessage(generated?studentVoice(result.answer):plan.answer,'bot',{mode,sproutMood:'comfort'});
   bubble.classList.add('coaching-reply');
@@ -1134,7 +1138,7 @@ function keepThinking(turn,message,generated){
   const first=turn.first.textContent,last=turn.last.textContent;
   if(first!==last)line('처음에는',first);
   line(first===last?'내 설명':'다시 생각해 보니',last);
-  line(generated?'초록이의 답 · Solar':'수업 단서',message);
+  line(generated?'초록이의 답':'수업 단서',message);
   book.querySelector('div').prepend(page);turn.page=page;book.hidden=false;
 }
 function reflect(turn,studentTurn,solar,status){
@@ -1264,7 +1268,7 @@ async function onQuestion(question,buttonIntent='') {
     const mode=data.mode;
     const generated=mode==='Solar 답변';
     const status=mode==='redirect'?'수업 안내':mode==='no-evidence'?'수업 자료에서 찾지 못했어':
-      mode==='자료 검색'?'수업 자료':mode;
+      mode==='자료 검색'?'수업 자료':generated?(data.continued?'이어서':''):mode;
     setMode(status);
     reportDemoActivity(generated?(data.continued?'solarFollow':'solar'):mode==='자료 검색'?'search':'noSource');
     const sources=data.sources||[];
@@ -1284,10 +1288,7 @@ async function onQuestion(question,buttonIntent='') {
       sources,mode:status,sproutMood:sources.length?(data.continued?'happy':'curious'):'comfort',
       ...(preview!==answer||detail?{details:{label:'더 보기',text:[answer,detail].filter(Boolean).join('\n')}}:{})
     });
-    if(generated){
-      bubble.classList.add('solar-reply');
-      if(data.continued)bubble.querySelector('.message-meta').textContent='Solar 답변 · 이어서';
-    }
+    if(generated)bubble.classList.add('solar-reply');
     previousExplanation=!contextChanged&&sources.length?{answer:generated?answer:answer.slice(0,165),
       lessons:[...new Set(sources.map(s=>s.lessonIndex))].slice(0,2),next:data.nextQuestion||''}:null;
     lastTopic=previousExplanation?.answer||'';
@@ -1420,6 +1421,7 @@ function showStudent() {
   stopClassPolling();
   document.querySelector('#teacherView').classList.add('hidden'); document.querySelector('#studentView').classList.remove('hidden');
   document.querySelector('.app-shell').classList.remove('teacher-active');
+  renderStudent();
   if (teacherReturnToChat) enterChat();
   else exitChat();
   window.scrollTo({ top: 0, behavior: 'instant' });
@@ -1796,6 +1798,8 @@ function applyStudentChat(policy,startedAt,joined){
   chatState={mode,sharing:Boolean(joined&&policy?.sharing),epoch:policy?.epoch||0,startedAt:startedAt||null,joined:Boolean(joined)};
   if(before.startedAt!==chatState.startedAt||before.epoch!==chatState.epoch||mode!==before.mode){
     previousFree='';previousExplanation=null;
+    if(before.startedAt!==chatState.startedAt)notebook.clear();
+    else notebook.refresh();
     if(shareDialog.open)shareDialog.close('cancel');
   }
   const controls=document.querySelector('#studentChatControls');
@@ -2162,7 +2166,7 @@ const demoActivityTips = new Map([
   ['review','해설을 보고 본 퀴즈에 다시 도전해요.'],
   ['thinking','초록이가 수업 자료를 살펴보고 있어요.'],
   ['coachingPending','도움을 요청하는 표현을 찾고 있어요.'],
-  ['coachingSolar','Solar가 제안한 말로 다시 질문해 보세요.'],
+  ['coachingSolar','초록이가 제안한 말로 다시 질문해 보세요.'],
   ['coachingLocal','마음을 표현하는 방법을 안내했어요.'],
   ['solar','원문과 비교한 뒤 아이의 설명을 들어 보세요.'],
   ['solarFollow','앞선 설명을 이어서 답했어요.'],
@@ -2995,7 +2999,7 @@ function renderMaterialsPanel(panel) {
   <div class="editor-savebar"><span id="saveState" class="save-state ${dirty?'is-dirty':''}" role="status"><span id="draftState">${dirty?'저장 전':'이 기기에 저장됨'}</span></span><button id="cancelDraft" class="cancel-draft-button" type="button" ${dirty?'':'disabled'}>변경 취소</button><button id="saveLesson" class="save-draft-button" type="button" ${dirty?'':'disabled'}>교안 저장</button></div></div>
    <aside class="absence-preview" id="absencePreview"><button class="preview-back-button" id="previewBack" type="button">← 편집</button><div class="preview-header"><h3>학생 미리보기 · ${currentTeacherLesson+1}차시</h3><span class="preview-live-dot ${dirty?'is-draft':''}" id="previewStatus">${dirty?'초안':''}</span></div><label class="preview-select-label" for="previewLast">마지막으로 배운 차시</label><select id="previewLast" class="teacher-select"></select><div id="previewGapLabel" class="preview-gap-label"></div><div class="preview-conversation" id="previewConversation"></div><div class="reverse-card"><strong>거꾸로 설명하기</strong><p id="reversePromptText"></p><details><summary>정리·적용</summary><p id="reversePromptAnswer"></p></details></div></aside></div>`;
   const core=panel.querySelector('[data-editor-panel="core"]');const adaptiveFields=document.createElement('details');adaptiveFields.className='lesson-options';adaptiveFields.innerHTML=`<summary>학생별 학습 지원</summary><div class="editor-grid ai-draft-fields"><label class="editor-field"><span>쉬운 설명</span><textarea id="edStudentLanguage" rows="2">${escapeHTML(lesson.studentLanguage||'')}</textarea></label><label class="editor-field"><span>예상 오개념</span><textarea id="edMisconceptions" rows="2">${escapeHTML(lesson.misconceptions||'')}</textarea></label><label class="editor-field"><span>보충 문제</span><textarea id="edSupplementProblem" rows="2">${escapeHTML(lesson.supplementProblem||'')}</textarea></label><label class="editor-field"><span>다음 질문</span><textarea id="edNextPrompt" rows="2">${escapeHTML(lesson.nextPrompt||'')}</textarea></label></div>`;core?.append(adaptiveFields);
-  const aiTools=document.createElement('section');aiTools.className='ai-lesson-draft';aiTools.id='aiDraftTools';aiTools.hidden=true;aiTools.setAttribute('aria-labelledby','openAiDraftTools');aiTools.innerHTML='<p>원문을 Solar에 보냅니다. 개인정보는 빼 주세요.</p><label class="editor-field" for="aiDraftSource"><span>수업 자료 원문</span><textarea id="aiDraftSource" rows="5" maxlength="8000" placeholder="핵심 내용과 예시를 두 문장 이상 붙여넣으세요."></textarea></label><div class="ai-draft-actions"><label class="small-tool-button file-pick" for="aiDraftFile">TXT 파일</label><input id="aiDraftFile" type="file" accept=".txt,text/plain" hidden/><button id="generateAiDraft" class="small-tool-button" type="button">초안 만들기</button><button id="localAiDraft" class="small-tool-button hidden" type="button">AI 없이 만들기</button></div><p id="aiDraftStatus" class="ai-draft-status" aria-live="polite"></p><div id="aiDraftPreview" class="ai-draft-preview hidden"></div><div class="ai-draft-actions"><button id="retryAiDraft" class="small-tool-button hidden" type="button">다시 만들기</button><button id="cancelAiDraft" class="small-tool-button hidden" type="button">취소</button><button id="applyAiDraft" class="small-tool-button hidden" type="button">교안에 반영</button></div>';
+  const aiTools=document.createElement('section');aiTools.className='ai-lesson-draft';aiTools.id='aiDraftTools';aiTools.hidden=true;aiTools.setAttribute('aria-labelledby','openAiDraftTools');aiTools.innerHTML='<p>원문을 AI에 보냅니다. 개인정보는 빼 주세요.</p><label class="editor-field" for="aiDraftSource"><span>수업 자료 원문</span><textarea id="aiDraftSource" rows="5" maxlength="8000" placeholder="핵심 내용과 예시를 두 문장 이상 붙여넣으세요."></textarea></label><div class="ai-draft-actions"><label class="small-tool-button file-pick" for="aiDraftFile">TXT 파일</label><input id="aiDraftFile" type="file" accept=".txt,text/plain" hidden/><button id="generateAiDraft" class="small-tool-button" type="button">초안 만들기</button><button id="localAiDraft" class="small-tool-button hidden" type="button">AI 없이 만들기</button></div><p id="aiDraftStatus" class="ai-draft-status" aria-live="polite"></p><div id="aiDraftPreview" class="ai-draft-preview hidden"></div><div class="ai-draft-actions"><button id="retryAiDraft" class="small-tool-button hidden" type="button">다시 만들기</button><button id="cancelAiDraft" class="small-tool-button hidden" type="button">취소</button><button id="applyAiDraft" class="small-tool-button hidden" type="button">교안에 반영</button></div>';
   const paste=panel.querySelector('#pastePanel');
   panel.querySelector('.editor-tabs').before(aiTools,paste);
   const panels=[aiTools,paste];
@@ -3032,7 +3036,7 @@ function renderAiDraftPreview(draft){
   draft.standalone=true;
   const host=document.querySelector('#aiDraftPreview');host.replaceChildren();host.classList.remove('hidden');
   const sourceText=Array.isArray(draft.sources)?draft.sources.map(source=>typeof source==='string'?source:`[${source.id}] ${source.text}`).join('\n'):'';
-  const fields=[['제목',[draft.subject,draft.title].filter(Boolean).join(' · ')],['배움 목표',draft.goal],['첫 활동',draft.firstActivity],['수업 예시',draft.examples],['설명 활동',draft.activity],['핵심 문장',draft.keySentence],['쉬운 설명',draft.studentLanguage],['예상 오개념',draft.misconceptions],['문항',draft.assessment.question],['보기',draft.assessment.options.map((option,index)=>`${index+1}. ${option}`).join('\n')],['정답 번호',String(draft.assessment.answer+1)],['힌트',draft.assessment.hint],['해설',draft.assessment.explanation],['보충 문제',draft.supplementProblem],['다음 질문',draft.nextPrompt],['원문 근거',sourceText],['생성 방식',draft.origin||'Solar 초안 · 교사 검토 필요'],...(draft.reviewRequired?[['교사 검토','보기·목표 근거 부족. 저장 전 확인하세요.']]:[])];
+  const fields=[['제목',[draft.subject,draft.title].filter(Boolean).join(' · ')],['배움 목표',draft.goal],['첫 활동',draft.firstActivity],['수업 예시',draft.examples],['설명 활동',draft.activity],['핵심 문장',draft.keySentence],['쉬운 설명',draft.studentLanguage],['예상 오개념',draft.misconceptions],['문항',draft.assessment.question],['보기',draft.assessment.options.map((option,index)=>`${index+1}. ${option}`).join('\n')],['정답 번호',String(draft.assessment.answer+1)],['힌트',draft.assessment.hint],['해설',draft.assessment.explanation],['보충 문제',draft.supplementProblem],['다음 질문',draft.nextPrompt],['원문 근거',sourceText],['생성 방식',draft.origin||'AI 초안 · 교사 검토 필요'],...(draft.reviewRequired?[['교사 검토','보기·목표 근거 부족. 저장 전 확인하세요.']]:[])];
   const opt=document.createElement('label');opt.className='draft-options';
   const check=document.createElement('input');check.id='includeDraftActivities';check.type='checkbox';check.checked=true;
   opt.append(check,document.createTextNode('예시와 활동도 변경'));host.append(opt);
@@ -3048,7 +3052,7 @@ async function requestAiLessonDraft(){
   const generation=aiDraftRequestGeneration;const capturedLesson=currentTeacherLesson+1;const capturedTitle=teacherDrafts[currentTeacherLesson]?.title||'';const capturedSource=source;const controller=new AbortController();aiDraftRequestController=controller;aiDraftRequestSnapshot={generation,lesson:capturedLesson,title:capturedTitle,source:capturedSource};
   if(canBuildLocalDraft(source))document.querySelector('#localAiDraft').classList.remove('hidden');
   const button=document.querySelector('#generateAiDraft');button.disabled=true;document.querySelector('#retryAiDraft').disabled=true;status.textContent='초안 생성 중…';
-  try{const response=await fetch('/api/lesson-draft',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({lesson:capturedLesson,source:capturedSource}),signal:controller.signal});const data=await response.json();if(generation!==aiDraftRequestGeneration)return;if(currentTeacherLesson+1!==capturedLesson||document.querySelector('#aiDraftSource').value.trim()!==capturedSource||(teacherDrafts[currentTeacherLesson]?.title||'')!==capturedTitle){status.textContent='차시 제목이나 원문이 바뀌어 이전 응답을 버렸어요. 다시 생성해 주세요.';return;}if(!response.ok)throw new Error(data.message||data.error||'초안을 만들지 못했어요.');pendingAiLessonDraft={...data.draft,origin:data.draft.origin||'Solar 초안',_request:{generation,lesson:capturedLesson,title:capturedTitle,source:capturedSource}};renderAiDraftPreview(pendingAiLessonDraft);status.textContent=pendingAiLessonDraft.origin+' · 원문 확인 후 반영하세요.';for(const id of ['retryAiDraft','cancelAiDraft','applyAiDraft'])document.querySelector(`#${id}`).classList.remove('hidden');}
+  try{const response=await fetch('/api/lesson-draft',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({lesson:capturedLesson,source:capturedSource}),signal:controller.signal});const data=await response.json();if(generation!==aiDraftRequestGeneration)return;if(currentTeacherLesson+1!==capturedLesson||document.querySelector('#aiDraftSource').value.trim()!==capturedSource||(teacherDrafts[currentTeacherLesson]?.title||'')!==capturedTitle){status.textContent='차시 제목이나 원문이 바뀌어 이전 응답을 버렸어요. 다시 생성해 주세요.';return;}if(!response.ok)throw new Error(data.message||data.error||'초안을 만들지 못했어요.');pendingAiLessonDraft={...data.draft,origin:data.draft.origin||'AI 초안',_request:{generation,lesson:capturedLesson,title:capturedTitle,source:capturedSource}};renderAiDraftPreview(pendingAiLessonDraft);status.textContent=pendingAiLessonDraft.origin+' · 원문 확인 후 반영하세요.';for(const id of ['retryAiDraft','cancelAiDraft','applyAiDraft'])document.querySelector(`#${id}`).classList.remove('hidden');}
   catch(error){if(error.name==='AbortError'||generation!==aiDraftRequestGeneration)return;status.textContent=`${error.message} 기본 초안이나 재시도를 선택할 수 있어요.`;document.querySelector('#retryAiDraft').classList.remove('hidden');document.querySelector('#localAiDraft').classList.toggle('hidden',!canBuildLocalDraft(capturedSource,capturedLesson));}
   finally{if(generation===aiDraftRequestGeneration){aiDraftRequestController=null;aiDraftRequestSnapshot=null;button.disabled=false;document.querySelector('#retryAiDraft').disabled=false;}}
 }
@@ -3550,7 +3554,6 @@ else{
     else setReviewAvailable(true);
   });
 }
-if(!isDemoStudentWindow && !isolatedDemo)fetch('/api/status').then(response=>response.json()).then(status=>{solarReady=Boolean(status.solarConfigured);setMode(solarReady?'Solar 설정됨':'자료 검색 · Solar 미연결');}).catch(()=>{setMode('자료 검색 · 오프라인');});
 
 // Only open the side-by-side example. Starting a session is a teacher action.
 if (isolatedDemo && !isDemoStudentWindow && activeClassRef==='demo') {

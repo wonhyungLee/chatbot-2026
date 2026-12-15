@@ -4,8 +4,8 @@ import { normalizePlan, checkConflicts } from './plan-rules.js';
 const today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
 const periods=Array.from({length:12},(_,i)=>i+1);
 const notes={
-  'not-configured':'Solar 미연결','busy':'Solar 요청이 많아요','timeout':'Solar 응답 지연',
-  'invalid-response':'Solar 결과 확인 필요','unavailable':'Solar 연결 실패'
+  'not-configured':'AI 미연결','busy':'AI 요청이 많아요','timeout':'AI 응답 지연',
+  'invalid-response':'AI 결과 확인 필요','unavailable':'AI 연결 실패'
 };
 
 function el(name,cls='',text=''){
@@ -201,7 +201,7 @@ export function openPlanEditor({mode='one',initial={},plans=[],suggest,save,remo
   const ai=el('div','pe-ai');
   const placeholder=single?'수업 주제나 원하는 활동을 적으세요':day?'1교시 국어 글의 요지\n2교시 수학 분수의 나눗셈\n3교시 과학 전기 회로':'분수의 나눗셈을 그림에서 식으로 연결하기';
   const topic=field(ai,'수업 요청',textInput(initial.topic,2400,single?2:4,placeholder));
-  const notice=el('small','pe-notice','요청 내용과 일정, 관련 수업 제목을 Solar에 보내요. 개인정보는 빼 주세요.');
+  const notice=el('small','pe-notice','요청 내용과 일정, 관련 수업 제목을 AI에 보내요. 개인정보는 빼 주세요.');
   notice.id='pe-notice';
   topic.setAttribute('aria-describedby',notice.id);
   ai.append(notice);

@@ -131,7 +131,7 @@ test('답변 API는 자료 검색·주제 안내·차단·출처를 안전하게
     assert.equal(delayed.mode, '자료 검색');
     assert.equal(delayed.reason, 'solar-error');
     assert.ok(delayed.sources.length > 0);
-    assert.ok(delayed.answer.includes('Solar 연결이 되지 않아 자료 원문으로 안내했어요.'));
+    assert.ok(delayed.answer.includes('연결이 어려워 수업 자료에서 찾은 내용을 보여 줄게.'));
   } finally {
     if (realFetch) globalThis.fetch = realFetch;
     await new Promise(resolve => server.close(resolve));
