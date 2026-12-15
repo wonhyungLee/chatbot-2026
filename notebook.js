@@ -52,7 +52,7 @@ const template=`
         </div>
         <div class="nb-compose">
           <label class="visually-hidden" for="nbExplanation">초록이에게 설명하기</label>
-          <textarea id="nbExplanation" maxlength="${LIMIT}" rows="2" autocomplete="off" placeholder="내 말로 설명해 줘." required></textarea>
+          <textarea id="nbExplanation" aria-describedby="nbPrivacy" maxlength="${LIMIT}" rows="2" autocomplete="off" placeholder="네 말로 설명해 줘." required></textarea>
           <button type="submit" class="nb-send" aria-label="설명 보내기" disabled><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
         </div>
         <p class="nb-error" role="alert" hidden></p>

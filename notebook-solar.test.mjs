@@ -13,7 +13,17 @@ const answer='아, 개구리가 두 사슬을 잇는구나! 화살표는 어디�
 const dialogue={task:'notebook',lesson:3,notes:['먹이사슬은 한 줄로 이어져.'],previous:'두 사슬은 어디서 만날까?',revising:false};
 const payload={question,dialogue,lessons:DEFAULT_LESSONS,chat:{mode:'open'}};
 const accepted={mode:'노트 대화',answer,note,shareable:false,sources:[]};
-const choice=overrides=>({finish_reason:'stop',message:{content:JSON.stringify({kind:'explanation',answer,note,...overrides})}});
+function choice({answer:spoken=answer,...overrides}={}){
+  const start=spoken.search(/[^.!?]+[?]$/u);
+  const reaction=spoken.slice(0,start).trim(),followUp=spoken.slice(start).trim();
+  return {finish_reason:'stop',message:{content:JSON.stringify({kind:'explanation',reaction,followUp,note,...overrides})}};
+}
+function rejected(result,reason){
+  const {reason:code,...rest}=result;
+  assert.deepEqual(rest,notebookFallback);
+  assert.ok(code);
+  if(reason)assert.equal(code,reason);
+}
 const completion=overrides=>Response.json({choices:[choice(overrides)]});
 
 async function request(path,body,status=200,key){
@@ -48,7 +58,7 @@ test('노트 대화는 지정 차시 근거와 짧은 노트 문맥만 보내고
   assert.equal(reasoning_effort,'none');
   assert.equal(max_tokens,350);
   assert.equal(response_format.type,'json_schema');
-  assert.deepEqual(response_format.json_schema.schema.required,['kind','answer','note']);
+  assert.deepEqual(response_format.json_schema.schema.required,['kind','reaction','followUp','note']);
   const data=JSON.parse(messages[1].content);
   assert.deepEqual(data.notes,dialogue.notes);
   assert.equal(data.previous,dialogue.previous);
@@ -63,9 +73,9 @@ test('직전 발문에 답한 한 낱말은 근거가 있는 화살표로 정리
   let reply={answer:'애벌레도 먹는구나. 두 화살표는 왜 개구리 쪽으로 모일까?',note:'애벌레 → 개구리'};
   mockSolar(t,async()=>completion(reply));
   assert.deepEqual(await request('answer',data),{...accepted,...reply});
-  assert.deepEqual(await request('answer',{...data,dialogue:{...data.dialogue,previous:''}}),notebookFallback);
+  rejected(await request('answer',{...data,dialogue:{...data.dialogue,previous:''}}),'grounding-check');
   reply={...reply,answer:'하나 더 배웠어! 개구리는 또 뭘 먹어?'};
-  assert.deepEqual(await request('answer',data),notebookFallback);
+  rejected(await request('answer',data),'repeat');
 });
 
 test('질문에는 메모를 쓰지 않고, 자료에 있어도 학생이 설명하지 않은 사실은 옮기지 않는다',async t=>{
@@ -74,7 +84,7 @@ test('질문에는 메모를 쓰지 않고, 자료에 있어도 학생이 설명
   const result=await request('answer',{...payload,question:'먹이사슬이 어디에서 만날까?'});
   assert.deepEqual(result,{...accepted,answer:reply.answer,note:''});
   reply={note:'화살표 방향은 먹히는 쪽에서 먹는 쪽이야.'};
-  assert.deepEqual(await request('answer',payload),notebookFallback);
+  rejected(await request('answer',payload),'grounding-check');
 });
 
 test('노트 문맥·자료·발화의 민감한 내용과 조작 시도는 외부 전송 없이 기본 모드로 돌린다',async t=>{
@@ -107,10 +117,10 @@ test('모델이 오답, 복사, 잘라낸 말, 채점, 개인정보를 생성하
     {note:question.slice(0,-2)+'다'},{note:'메뚜기가 개구리를 먹어.'},{note:'글'.repeat(61)},
     {answer:'정답이야! 이제 뭘 할까?'},{answer:'몇 개야? 또 뭐가 있니?'},{answer:'네 이름은 뭐야?'},
     {note:'죽고 싶어'},{kind:'misconception'},{kind:'chat'}
-  ])assert.deepEqual(parse(bad),notebookFallback,JSON.stringify(bad));
+  ])rejected(parse(bad));
   for(const text of ['개구리는 뭘 먹어?','메뚜기가 개구리를 먹어.','먹이그물은 한 줄로 이어져.']){
     input.data.question=text;
-    assert.deepEqual(parse({}),notebookFallback);
+    rejected(parse({}),'question');
   }
   for(const kind of ['question','chat','misconception','unsure']){
     assert.deepEqual(parse({kind,note:''}),{...accepted,note:''});
@@ -172,9 +182,17 @@ test('가르쳐주기의 실제 첫 발문이 개인정보로 차단되지 않�
   const spoken='메뚜기에서 개구리로 이을게. 다른 먹이도 알려 줄래?';
   let memo='메뚜기 → 개구리';
   const solar=mockSolar(t,async()=>completion({answer:'아하! '+spoken,note:memo}));
-  for(const output of ['메뚜기 → 개구리','개구리가 메뚜기를 먹어.','']){
+  for(const output of ['메뚜기 → 개구리','메뚜기 -> 개구리','개구리가 메뚜기를 먹어.','']){
     memo=output;
     assert.deepEqual(await request('answer',turn),{...accepted,answer:spoken,note:'메뚜기 → 개구리'});
   }
-  assert.equal(solar.mock.callCount(),3);
+  assert.equal(solar.mock.callCount(),4);
+});
+
+test('짧은 반응과 이어지는 질문을 합치고 두 가지를 한꺼번에 물으면 제외한다',async t=>{
+  let followUp='개구리는 또 뭘 먹어?';
+  mockSolar(t,async()=>completion({reaction:'두 사슬이 만나는구나',followUp}));
+  assert.equal((await request('answer',payload)).answer,'두 사슬이 만나는구나. 개구리는 또 뭘 먹어?');
+  followUp='그게 뭐야? 어디에 있어?';
+  rejected(await request('answer',payload),'format');
 });
