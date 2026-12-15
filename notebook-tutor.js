@@ -33,18 +33,17 @@ function relations(text){
   return pairs;
 }
 // An earlier arrow to the same eater changes the next question.
-export function sharedEater(note,notes,source){
+export function nextFoodQuestion(note,notes,source){
   const current=relations(note);
   if(current.size!==1)return '';
   const [[food,eater]]=current.values();
   const known=relations(source);
   if(!known.has(food+'→'+eater))return '';
-  for(const [key,[other,end]] of relations(notes.join(' / '))){
-    if(end===eater&&other!==food&&known.has(key))return eater;
-  }
-  return '';
+  const learned=relations(notes.join(' / '));
+  const others=[...known].filter(([, [other,end]])=>end===eater&&other!==food);
+  if(others.some(([key])=>learned.has(key)))return '두 화살표가 왜 '+eater+' 쪽으로 모일까?';
+  return others.length?subject(eater)+' 먹는 다른 생물도 알려 줄래?':'';
 }
-export const convergenceQuestion=eater=>'두 화살표가 왜 '+eater+' 쪽으로 모일까?';
 const direction='화살표 방향 · 먹히는 생물 → 먹는 생물';
 const rethink='화살표 끝에는 먹는 생물이 와. 그림에서 누가 누구를 먹는지 다시 알려 줄래?';
 function foodTurn(text,source,previous,notes){
@@ -80,6 +79,8 @@ function foodTurn(text,source,previous,notes){
         '두 먹이사슬이 만나는 곳 · '+eater);
     }
   }
+  if(/둘다/u.test(compact)&&/먹/u.test(compact)&&!pairs.size&&names.length<=1)
+    return say('두 생물을 함께 떠올렸구나. 어느 두 생물을 말하는 거야?');
   if(/개구리카드한장에메뚜기랑애벌레/u.test(last)&&known.has('메뚜기→개구리')&&known.has('애벌레→개구리')&&
      /(?:둘다|각각|모두|두개|두화살표).*개구리(?:쪽|로|에게)|개구리(?:쪽|로|에게).*(?:둘다|각각|두개)/u.test(compact))
     return say('개구리 카드 한 장에 두 길이 모이네. 두 사슬을 한 줄로 그리기 어려운 이유는 뭘까?','메뚜기 → 개구리 / 애벌레 → 개구리');
@@ -122,9 +123,9 @@ function foodTurn(text,source,previous,notes){
     const note=sameMemo(text,label)?edges.map(([x,y])=>object(x)+' 먹는 '+y).join(', '):label;
     if(together)return say('두 화살표가 모두 '+b+' 쪽으로 모이는구나. 이 두 길을 한 줄로 그리면 뭐가 빠질까?',note);
     if(edges.length>1)return say('여러 생물의 먹이 관계를 이어 줬구나. 두 관계 사이에 있는 생물은 누구야?',note);
-    if(sharedEater(note,notes,source))return say(object(a)+' 먹는다는 것도 배웠어. '+convergenceQuestion(b),note);
-    const another=[...known.values()].some(([x,y])=>y===b&&x!==a&&!notes.some(n=>memoKey(n).includes(x+'→'+y)));
-    return say(subject(b)+' '+object(a)+' 먹는구나. '+(another?subject(b)+' 먹는 다른 생물도 알려 줄래?':'이 화살표는 왜 '+b+' 쪽을 향할까?'),note);
+    const next=nextFoodQuestion(note,notes,source);
+    const reaction=next.startsWith('두 화살표')?object(a)+' 먹는다는 것도 배웠어. ':subject(b)+' '+object(a)+' 먹는구나. ';
+    return say(reaction+(next||'이 화살표는 왜 '+b+' 쪽을 향할까?'),note);
   }
   if(/먹이그물|먹이사슬/u.test(compact)){
     if(/먹이그물(?:은|이).*한줄(?:이야|로만)|먹이사슬(?:은|이).*여러.*얽/u.test(compact))return say('한 줄로 이어지는 모습과 여러 줄이 만나는 모습을 비교해 보자. 어느 쪽이 그물처럼 보일까?');

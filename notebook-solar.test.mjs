@@ -188,7 +188,7 @@ test('가르쳐주기의 실제 첫 발문이 개인정보로 차단되지 않�
   const solar=mockSolar(t,async()=>completion({answer:'아하! '+spoken,note:memo}));
   for(const output of ['메뚜기 → 개구리','메뚜기 -> 개구리','개구리가 메뚜기를 먹어.','']){
     memo=output;
-    assert.deepEqual(await request('answer',turn),{...accepted,answer:spoken,note:'메뚜기 → 개구리'});
+    assert.deepEqual(await request('answer',turn),{...accepted,answer:'메뚜기에서 개구리로 이을게. 개구리가 먹는 다른 생물도 알려 줄래?',note:'메뚜기 → 개구리'});
   }
   assert.equal(solar.mock.callCount(),4);
 });
@@ -199,4 +199,24 @@ test('짧은 반응과 이어지는 질문을 합치고 두 가지를 한꺼번�
   assert.equal((await request('answer',payload)).answer,'두 사슬이 만나는구나. 개구리는 또 뭘 먹어?');
   followUp='그게 뭐야? 어디에 있어?';
   rejected(await request('answer',payload),'format');
+});
+
+test('첫 답에 다음 먹이를 미리 언급해도 발문을 바꾸고 두 메모를 근거로 대화를 이어 간다',async t=>{
+  const notes=[];
+  let previous='오늘은 네가 선생님이야! 메뚜기랑 개구리 카드를 놓았어. 화살표를 어느 쪽으로 그려야 해?';
+  let generated;
+  mockSolar(t,async()=>completion(generated));
+  const send=async (question,answer,note)=>{
+    generated={answer,note};
+    const result=await request('answer',{...payload,question,dialogue:{...dialogue,notes,previous}});
+    assert.equal(result.mode,'노트 대화');
+    previous=result.answer;
+    notes.push(result.note);
+  };
+  await send('개구리가 메뚜기를 먹어.','메뚜기에서 개구리로 향하네. 개구리가 애벌레도 먹는 건 어떻게 달라져?','메뚜기 → 개구리');
+  assert.doesNotMatch(previous,/애벌레/);
+  await send('애벌레','애벌레도 먹는구나. 그럼 개구리는 또 뭘 먹어?','애벌레 → 개구리');
+  assert.match(previous,/두 화살표가 왜/);
+  await send('둘 다 개구리가 먹으니까 개구리한테 모이는 거야.','두 화살표의 끝이 같네. 그럼 개구리를 먹는 생물은 누구야?','메뚜기 → 개구리 / 애벌레 → 개구리');
+  assert.deepEqual(notes,['메뚜기 → 개구리','애벌레 → 개구리','두 먹이사슬이 만나는 곳 · 개구리']);
 });

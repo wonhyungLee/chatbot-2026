@@ -2,7 +2,7 @@ import {supportSignal} from './coaching.js';
 import {privateTurn, safetyReply} from './open-chat.mjs';
 import {safeFoodReply} from './lesson-safety.mjs';
 import {studentVoice} from './student-voice.js';
-import {convergenceQuestion,sameMemo,sharedEater,teachLocally} from './notebook-tutor.js';
+import {nextFoodQuestion,sameMemo,teachLocally} from './notebook-tutor.js';
 
 export const notebookFallback={mode:'노트 기본',answer:'',note:'',shareable:false,sources:[]};
 
@@ -116,11 +116,11 @@ export function notebookReply(choice,input,allowed){
   const singleLink=/^[가-힣]+ → [가-힣]+$/u.test(concise)&&supported(concise);
   const memo=singleLink||!supported(note)?concise:note;
   if(!supported(memo)||!safe(memo,allowed)||!consistent(memo,material))return reject('grounding-check');
-  const eater=singleLink&&sharedEater(memo,notes,material);
+  const nextQuestion=singleLink&&nextFoodQuestion(memo,notes,material);
   // Advance to the reason the arrows converge instead of asking for a
   // third example once both foods in the picture have been explained.
-  if(eater&&statement&&!/두화살표.*(?:왜|까닭)/u.test(compact(previous))){
-    const next=studentVoice(statement.replace(/([가-힣])$/u,'$1.')+' '+convergenceQuestion(eater));
+  if(nextQuestion&&statement&&compact(nextQuestion)!==lastQuestion(previous)){
+    const next=studentVoice(statement.replace(/([가-힣])$/u,'$1.')+' '+nextQuestion);
     if(next.length<=100&&safe(next,allowed)&&consistent(next,material))
       return {mode:'노트 대화',answer:next,note:memo,shareable:false,sources:[]};
   }
