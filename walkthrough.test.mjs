@@ -31,7 +31,8 @@ test('학생 복습은 개인 링크만 사용하고 실시간 퀴즈로 보내�
 });
 test('둘러보기는 실제 행동으로 진행하고 일반 수업에서는 교과에 맞게 안내한다',()=>{
   assert.equal(stepFor(false,true).target,'#liveToggle');
-  assert.equal(stepFor(true,true,'start').child,'#startChatButton');
+  assert.equal(stepFor(true,true,'start').child,'#startCatchup');
+  assert.match(stepFor(true,true,'catchup').tip,/오늘 수업으로/);
   assert.equal(stepFor(true,true,'chat').child,'#openCatchup');
   assert.match(stepFor(true,true,'returned').child,/quiz/);
   assert.match(stepFor(true,true,'correct').tip,/학생/);

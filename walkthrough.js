@@ -61,9 +61,9 @@ export function classReview(token,request=fetch){
 export function stepFor(active,connected,activity){
   if(!active)return {step:1,target:'#liveToggle',tip:'‘시연 시작’을 누르세요. 가상 학생만 참여해요.'};
   if(!connected)return {step:2,tip:'학생 화면을 연결하고 있어요.'};
-  if(!activity||activity==='start'||activity==='viewing')return {step:2,child:'#startChatButton',tip:'학생 화면에서 ‘대화하기’를 눌러 보세요.'};
+  if(!activity||activity==='start'||activity==='viewing')return {step:2,child:'#startCatchup',tip:'학생 화면에서 ‘놓친 수업’을 눌러 보세요.'};
   if(activity==='chat')return {step:3,child:'#openCatchup',tip:'‘놓친 수업’에서 지난 수업 한 문제를 풀어 보세요.'};
-  if(activity==='catchup')return {step:3,tip:'연습한 결과는 오늘 퀴즈에 포함되지 않아요.'};
+  if(activity==='catchup')return {step:3,tip:'수업을 골라 한 문제를 풀고 ‘오늘 수업으로’를 누르세요.'};
   if(activity==='correct')return {step:4,target:'.is-demo-selected .roster-name',tip:'학생 이름을 눌러 풀이 결과를 확인해 보세요.'};
   if(activity==='incorrect')return {step:4,tip:'힌트를 읽고 원래 퀴즈에 다시 도전하세요.'};
   if(activity==='quiz')return {step:4,tip:'보기를 고르면 교사 화면에 결과가 나타나요.'};

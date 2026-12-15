@@ -1,4 +1,4 @@
-/* The student’s past lessons are reviewed in place, without leaving the chat. */
+/* Student review opens over the start screen or the current conversation. */
 .cu-review{
   --cu-dark:#143f34;--cu-muted:#546d65;--cu-line:#dceae3;--cu-green:#066346;
   --cu-gap:clamp(14px,4vw,22px);
@@ -38,6 +38,7 @@
 .cu-filters input{flex:1.6 1 148px;min-inline-size:0}
 .cu-filters select{flex:1 1 103px;text-overflow:ellipsis}
 .cu-review .cu-reset{padding:4px;border:0;font-size:14px;color:var(--cu-green);flex:none}
+.cu-review .cu-guide{font-size:14px;color:var(--cu-green);padding-inline:2px}
 .cu-list h3{font-size:14px;color:var(--cu-muted);padding:10px 2px 6px}
 .cu-list h3:not(:first-child){padding-top:23px}
 .cu-review .cu-row{
@@ -45,8 +46,16 @@
   padding:13px 11px;border:0;border-bottom:1px solid var(--cu-line);border-radius:0;
 }
 .cu-row .cu-label{flex:1;min-width:0}
-.cu-label strong,.cu-label small{display:block}
-.cu-label small{color:var(--cu-muted);font-size:13px;font-weight:520;margin-top:3px}
+.cu-label strong{display:block}
+.cu-label small{
+  display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;
+  color:var(--cu-muted);font-size:13px;font-weight:520;margin-top:3px;
+}
+.cu-label small span:empty{display:none}
+.cu-stage{font-weight:730;color:#24588c}
+.cu-stage[data-stage=retry]{color:#8d4a08}
+.cu-stage[data-stage=done]{color:var(--cu-green)}
+.cu-stage[data-stage=done]::before{content:'✓ ';font-weight:800}
 .cu-subject{
   background:#e5f5ec;color:var(--cu-green);font-size:13px;text-align:center;font-weight:720;
   border-radius:9px;padding:5px 9px;max-width:6em;

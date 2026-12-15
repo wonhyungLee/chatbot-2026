@@ -79,6 +79,8 @@ let selectedClassStudent = null;
 let classPollTimer = null;
 let classDialogMode = 'create';
 let linkedSessionToken = null;
+// A review belongs to this tab and pupil. Keep it out of marks and chat storage.
+const reviewProgress = new Map();
 let linkedSessionInfo = null;
 let linkedAnswerInFlight = false;
 let linkedAttemptId = null;
@@ -419,7 +421,7 @@ function focusChat() { if (!chatOpen) enterChat(); }
 function updateLessonLabels() {
   const lesson=lessons[studentState.today-1];
   const label=lesson.plan?lesson.subject+' '+lesson.plan.sequence+'차시':lesson.subject||studentState.today+'차시';
-  document.querySelector('#startScreen .start-speech').textContent=label;
+  document.querySelector('#startScreen .start-speech').textContent='오늘 수업 · '+label;
   document.querySelector('#startLessonLabel').textContent=lesson.title;
   document.querySelector('#chatLessonNumber').textContent=label;
   document.querySelector('#chatLessonTitle').textContent=lesson.title;
@@ -1155,7 +1157,8 @@ async function onQuestion(question,buttonIntent='') {
     }catch{setLinkedStatus('수업 안전 확인 연결이 끊겼어요. 자료 근거가 있는 질문만 계속할 수 있어요.',true);return;}
   }
   if (containsUnsafeLessonInstruction(trimmed)) { markChatInteracted();addMessage('수업과 관련된 질문을 해 줘.', 'bot'); return; }
-  if(!coaching&&!mystery&&!buttonIntent&&document.querySelector('#chatScreen').classList.contains('is-first-turn')){
+  if(!coaching&&!mystery&&!buttonIntent&&
+     document.querySelector('#chatScreen.is-first-turn #suggestedQuestions [data-intent="mystery"]')){
     const card=studentMysteries()[0];
     const first=readGuess(card,trimmed);
     if(first?.action==='guess'||(first?.action==='hint'&&/힌트|단서/u.test(trimmed)&&quizLessonIndex===null))beginMystery(false);
@@ -1703,7 +1706,9 @@ function updateMaterialButton(){
   button.textContent=state.label;
 }
 async function loadLinkedStudent(token){
+  setReviewAvailable(false);
   closeCatchup();
+  if(token!==linkedSessionToken)reviewProgress.clear();
   try{const response=await fetch('/api/student/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})});const info=await response.json();if(!response.ok)throw new Error(info.error||'개인 링크를 확인하지 못했어요.');
     clearThinking();resetTopic();summaryCursor=null;quizLessonIndex=null;
     await switchLinkedPushAccount(token);if(linkedSessionToken&&linkedSessionToken!==token)garden.reset();linkedSessionToken=token;linkedSessionInfo=info;linkedHelpState=null;sessionStorage.removeItem('choroki-anonymous-progress-v1');notificationOptIn=sessionStorage.getItem('choroki-live-notification-opt-in')==='yes';document.querySelector('#chatMessages').replaceChildren();chatOpen=false;linkedAttemptId=null;currentLinkedLiveId=null;liveJoined=false;liveShareStatus=false;
@@ -1711,7 +1716,7 @@ async function loadLinkedStudent(token){
     else { lessons=structuredClone(DEFAULT_LESSONS);lessons[info.quizLesson-1].assessment={...lessons[info.quizLesson-1].assessment,...info.quiz,answer:-1,explanation:''}; }
     studentState.today=info.today;studentState.last=info.today<=2?0:info.today-2;studentState.quizPassed=false;studentState.joined=false;studentState.reflection='';studentState.helpNote='';
     document.body.classList.add('linked-student-mode');
-    renderStudent();enterChat();setLinkedStatus('퀴즈 결과는 선생님께 보여요.');await refreshPushState();startLinkedLivePolling();
+    renderStudent();enterChat();setReviewAvailable(true);setLinkedStatus('퀴즈 결과는 선생님께 보여요.');await refreshPushState();startLinkedLivePolling();
   }catch(error){document.querySelector('#startScreen').classList.remove('hidden');document.querySelector('#chatScreen').classList.add('hidden');document.querySelector('.app-shell').classList.remove('chat-active');showToast(error.message);}
 }
 function setLinkedStatus(text,failed=false){const node=document.querySelector('#privateLinkStatus');if(!linkedSessionToken)return;node.classList.remove('hidden');node.textContent=text;node.classList.toggle('is-failed',failed);}
@@ -1984,7 +1989,7 @@ function hasEmbeddedStudent(number){
 
 // The teacher sees the function relevant to the selected pupil, never a timed script or an answer key.
 const demoActivityTips = new Map([
-  ['start','학생 화면에서 대화를 열어 보세요.'],
+  ['start','학생 화면에서 놓친 수업을 복습하거나 대화를 시작하세요.'],
   ['chat','궁금한 점을 묻거나 퀴즈를 풀어 보세요.'],
   ['catchup','지난 수업을 복습하고 있어요. 오늘 점수는 그대로예요.'],
   ['returned','오늘 수업의 퀴즈에 도전해 보세요.'],
@@ -2269,9 +2274,10 @@ function setDemoStudentStage(text,active){
   if(isDemoStudentEmbedded){
     document.querySelector('#startChatButton').textContent='대화하기';
     document.querySelector('#startLessonLabel').textContent=active?lessons[studentState.today-1].title:'수업을 기다리고 있어요';
-    document.querySelector('.start-speech').textContent=active?document.querySelector('#chatLessonNumber').textContent:'초록이';
+    document.querySelector('.start-speech').textContent=active?'오늘 수업 · '+document.querySelector('#chatLessonNumber').textContent:'초록이';
     document.querySelector('#startChatCharacter').disabled=!active;
   }
+  setReviewAvailable(active);
   document.querySelector('#gardenHome').classList.toggle('hidden',!active);
   document.querySelector('#startChatButton').classList.toggle('hidden',!active);
   document.querySelector('#startChatCharacter').setAttribute('aria-label',active?'초록이와 대화하기':'수업 시작을 기다리는 시연 학생');
@@ -2279,6 +2285,7 @@ function setDemoStudentStage(text,active){
 }
 function resetDemoStudentChat(){
   closeCatchup();
+  reviewProgress.clear();
   helpChoicesExpanded=false;
   garden.reset();clearThinking();document.querySelector('#activityDialog')?.close();document.querySelector('#sourceDialog')?.close();
   resetTopic();quizLessonIndex=null;summaryCursor=null;quizWaitingRetry=false;
@@ -3172,30 +3179,69 @@ document.querySelector('#applyLessonChange').addEventListener('click',applyLesso
 document.querySelector('#newStart').addEventListener('click',newConversation);
 document.querySelector('#openTeacher').addEventListener('click',showTeacher);document.querySelector('#openTeacherChat').addEventListener('click',showTeacher);document.querySelector('#backStudent').addEventListener('click',showStudent);
 document.querySelector('#copyDemoLink').addEventListener('click',copyDemoLink);
-document.querySelector('#openCatchup').addEventListener('click',()=>{
-  if(isDemoStudentWindow&&!demoStudentActive)return;
+function setReviewAvailable(ready){
+  for(const id of ['startCatchup','openCatchup','reviewInvite']){
+    document.getElementById(id).hidden=!ready;
+  }
+}
+
+// A successful review offers the current lesson's actual first activity.
+// Never replace a live question, a draft, or an ongoing conversation.
+function showReviewReturn(completed,lesson){
+  const nav=document.querySelector('#suggestedQuestions');
+  if(!completed||chatState.mode==='pause'||questionInFlight||chatInput.value||
+     !document.querySelector('#chatScreen.is-first-turn')||document.querySelector('#chatMessages').children.length)return;
+  const panel=document.getElementById('reviewReturn').content.firstElementChild.cloneNode(true);
+  panel.querySelector('.return-done').textContent=[completed.subject,completed.title].filter(Boolean).join(' · ')+' 복습 완료';
+  panel.querySelector('h2').textContent=lesson.title;
+  panel.querySelector('.return-task').textContent=shortText(lesson.firstActivity||lesson.activity||lesson.goal,130);
+  const quizIndex=chooseQuizLesson();
+  panel.querySelector('[data-intent="quiz"]').textContent=sequenceLabel(lessons[quizIndex],quizIndex)+' 퀴즈';
+  const activity=panel.querySelector('.return-activity');
+  if(webActivityAvailable()){
+    activity.dataset.intent='activity';
+    activity.textContent='먹이그물 잇기';
+  }
+  panel.querySelector('.return-more').addEventListener('click',()=>{
+    setSuggestions(initialSuggestions());
+    nav.querySelector('button')?.focus();
+  });
+  nav.replaceChildren(panel);
+  nav.scrollTop=0;
+}
+
+function beginReview(){
+  if(document.getElementById('openCatchup').hidden||(isDemoStudentWindow&&!demoStudentActive))return;
   const token=linkedSessionToken;
   const lesson=lessons[studentState.today-1];
+  const current=()=>token===linkedSessionToken&&lesson===lessons[studentState.today-1]&&
+    (!isDemoStudentWindow||demoStudentActive);
   let returned=false;
   reportDemoActivity('catchup');
   const dialog=openCatchup({
     ...(token?classReview(token):exampleReview()),
-    onReturn(){
+    progress:reviewProgress,
+    onReturn(completed){
       returned=true;
-      if(token!==linkedSessionToken||lesson!==lessons[studentState.today-1])return;
+      if(!current())return;
+      if(!chatOpen)enterChat();
+      showReviewReturn(completed,lesson);
       reportDemoActivity('returned');
-      const next=document.querySelector('#suggestedQuestions [data-intent="quiz"]')||
-        document.querySelector('#chatMessages .quiz-option:not(:disabled)');
-      (next||document.querySelector('#studentQuestion')).focus({preventScroll:true});
+      const next=document.querySelector('#chatMessages :is(.quiz-option,.quiz-retry):enabled')||
+        document.querySelector('#suggestedQuestions [data-intent="quiz"]');
+      if(next)next.focus();
+      else if(!chatInput.disabled)chatInput.focus({preventScroll:true});
     }
   });
   dialog.addEventListener('close',()=>{
-    if(!returned&&chatOpen)reportDemoActivity('chat');
+    if(!returned&&current())reportDemoActivity(chatOpen?'chat':'start');
   },{once:true});
-});
+}
+document.querySelector('#openCatchup').addEventListener('click',beginReview);
+document.querySelector('#startCatchup').addEventListener('click',beginReview);
 if(guidedVisit){
   const back=document.querySelector('#backStudent');
-  back.textContent='둘러보기 종료';
+  back.textContent='시연 나가기';
   back.removeEventListener('click',showStudent);
   back.addEventListener('click',()=>{
     if(demoLiveActive)endDemoPresentation();
@@ -3241,7 +3287,21 @@ window.addEventListener('resize',()=>{
 const privateFragment=new URLSearchParams(window.location.hash.replace(/^#/,''));const privateToken=privateFragment.get('token');
 if(isDemoStudentWindow){demoStudentNumber=demoWindowRequestedStudent;demoStudentSessionId=demoWindowRequestedSession;bootDemoStudentWindow();}
 else if(privateToken){sessionStorage.removeItem('choroki-anonymous-progress-v1');loadLinkedStudent(privateToken);}
-else{const requestedToday = Number.parseInt(new URLSearchParams(window.location.search).get('today') || '', 10);if (Number.isInteger(requestedToday) && requestedToday >= 1 && requestedToday <= lessons.length) {studentState.today = requestedToday;studentState.last = Math.min(studentState.last, requestedToday - 1);if (requestedToday !== 3) { studentState.quizPassed = false; studentState.joined = false; }}renderStudent();if(!isolatedDemo)getSavedLinkedToken().then(token=>{if(token)loadLinkedStudent(token);});}
+else{
+  const requestedToday=Number.parseInt(entryURL.searchParams.get('today')||'',10);
+  if(Number.isInteger(requestedToday)&&requestedToday>=1&&requestedToday<=lessons.length){
+    studentState.today=requestedToday;
+    studentState.last=Math.min(studentState.last,requestedToday-1);
+    if(requestedToday!==3){studentState.quizPassed=false;studentState.joined=false;}
+  }
+  renderStudent();
+  // Never show sample history while restoring a personal link.
+  if(isolatedDemo)setReviewAvailable(true);
+  else getSavedLinkedToken().then(token=>{
+    if(token)loadLinkedStudent(token);
+    else setReviewAvailable(true);
+  });
+}
 if(!isDemoStudentWindow && !isolatedDemo)fetch('/api/status').then(response=>response.json()).then(status=>{solarReady=Boolean(status.solarConfigured);setMode(solarReady?'Solar 설정됨':'자료 검색 · Solar 미연결');}).catch(()=>{setMode('자료 검색 · 오프라인');});
 
 // Only open the side-by-side example. Starting a session is a teacher action.

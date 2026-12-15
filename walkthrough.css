@@ -24,3 +24,104 @@ body .walk-next:not(:disabled){outline:3px solid #d58207!important;outline-offse
  #studentChatControls #studentChatMode{gap:3px;font-size:11px}
  #globalTopbar .topbar-right{gap:5px}
 }
+
+/* Both entry points open the same review. Keep the forest and lesson visible in a gallery iframe. */
+#startScreen{overflow-y:auto;align-items:safe center}
+#startScreen .start-invite{
+  order:1;font-size:clamp(15px,2dvh,18px);font-weight:560;line-height:1.5;
+  margin:8px 0 0;color:#285449;letter-spacing:-.025em;word-break:keep-all;
+  text-wrap:balance;text-shadow:0 1px 4px #fff,0 0 12px #fff
+}
+#startScreen .start-actions{
+  order:3;display:flex;align-items:center;justify-content:center;
+  max-width:100%;gap:clamp(8px,2vw,14px)
+}
+#startScreen .start-actions button{
+  min-width:0;width:clamp(132px,39vw,166px);min-height:50px;
+  font-size:clamp(15px,2dvh,17px);line-height:1.3;padding:9px 6px;
+  border-radius:32px;white-space:nowrap
+}
+#startCatchup{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  font:inherit;letter-spacing:-.035em;font-weight:700;
+  background:#fcfffa;color:#115942;border:1px solid #83b9a2;
+  box-shadow:0 4px 12px #114b3920
+}
+#startCatchup:hover{background:#eaf9ef;border-color:#377f5c}
+#startCatchup:focus-visible{outline:4px solid #245097;outline-offset:4px}
+#startCatchup[hidden],#openCatchup[hidden]{display:none}
+@media(max-height:545px){
+  #startScreen .start-invite{margin-top:5px;font-size:14px}
+  #startScreen .start-actions button{min-height:44px}
+  #startScreen .start-scene{padding-block:8px}
+}
+@media(max-height:375px){
+  #startScreen .hero-sprout{width:24dvh;margin-block:1dvh}
+  #startScreen .start-invite{margin-top:2px}
+}
+@media(max-width:370px){
+  #startScreen .start-actions{width:100%}
+  #startScreen .start-actions button{flex:1 1 0;padding-inline:3px;font-size:14px}
+  #startScreen .start-invite span{display:block}
+  #startScreen .start-chat-button span{margin-left:2px}
+}
+
+#chatScreen .review-return{
+  gap:clamp(10px,2.2dvh,20px);color:#153e34;
+  background:linear-gradient(150deg,#f0f9e5 0%,white 54%,#e5f5ee 100%)
+}
+.review-return .return-done{
+  display:block;max-width:100%;padding:5px 13px;border-radius:16px;
+  color:#0d593e;background:#d7f0df;font-size:14px;font-weight:700;
+  word-break:keep-all;overflow-wrap:anywhere;line-height:1.45
+}
+.return-done::before{content:'✓ ' / '';font-weight:800}
+.review-return .return-today{max-width:100%;text-wrap:balance}
+.return-today span{font-size:13px;font-weight:700;color:#386550}
+#chatScreen .return-today h2{margin:3px auto 8px;overflow-wrap:anywhere}
+.return-task{font-size:clamp(16px,2.1dvh,18px);line-height:1.55;margin:0 auto;max-width:26em;word-break:keep-all;overflow-wrap:anywhere}
+#chatScreen .review-return .field-buttons{flex-wrap:wrap;justify-content:center;gap:8px}
+#chatScreen .review-return .field-buttons button{min-width:0;padding-inline:15px}
+#chatScreen .review-return .return-more{
+  padding:6px 12px;min-height:36px;color:#326757;background:transparent;
+  border:0;font:inherit;font-weight:650;font-size:14px;text-decoration:underline;text-underline-offset:4px
+}
+@media(max-height:550px){
+  #chatScreen .review-return{gap:6px;padding-block:9px}
+  #chatScreen .return-today h2{display:inline;margin:0 0 0 6px;font-size:18px}
+  .return-today span{display:inline-block}
+  .return-today p{margin-top:4px}
+  .return-task{font-size:15px}
+}
+
+/* A gallery view has less height than the same lesson in a separate tab. */
+@media(min-width:761px) and (max-height:610px){
+  #teacherPanel .is-split-demo #classroomSplitStudentPanel{
+    min-height:340px;height:calc(100dvh - 76px)
+  }
+  #teacherPanel .is-split-demo .classroom-split-heading{
+    min-height:40px;padding:2px 10px
+  }
+}
+@media(max-width:760px){
+  /* No roster between the instruction and the student it refers to. */
+  .guided-visit #teacherPanel .is-split-demo .presentation-teacher-pane{display:contents}
+  .guided-visit #teacherPanel .is-split-demo .classroom-controls-row{order:-3}
+  .guided-visit #teacherPanel .is-split-demo .split-teaching-tip{order:-2;margin:0}
+  .guided-visit #teacherPanel .is-split-demo #classroomSplitStudentPanel{order:-1}
+  .guided-visit #teacherPanel .classroom-screen.is-split-demo{gap:8px}
+  .guided-visit #teacherPanel .is-split-demo .classroom-split-heading{padding:4px 10px}
+}
+
+/* In short embedded student views scroll the whole conversation, so the
+   activity and its controls stay together above the keyboard. */
+@media(max-height:425px){
+  #chatScreen.is-first-turn:has(.review-return){overflow-y:auto}
+  #chatScreen.is-first-turn #suggestedQuestions:has(.review-return){
+    flex:none;overflow:visible;height:auto
+  }
+  #chatScreen .review-return{gap:4px;padding:6px 8px;border-radius:16px}
+  .review-return .return-done{padding:2px 10px;font-size:13px}
+  .return-today p{margin-top:2px;line-height:1.4}
+  #chatScreen .review-return .return-more{min-height:32px;padding:2px 6px}
+}

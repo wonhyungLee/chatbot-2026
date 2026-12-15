@@ -45,6 +45,7 @@ test('날짜와 교과로 서버에 요청하고, 늦게 도착한 이전 결과
   const dialog=openCatchup({list:(offset,query)=>new Promise(resolve=>calls.push({offset,query,resolve}))});
   calls[0].resolve({history:[korean],subjects:['수학','국어'],nextOffset:20});
   await nextTurn();
+  assert.equal(dialog.by('guide').hidden,false);
   assert.match(dialog.textContent,/09:30 · 2차시/);
   dialog.by('more').onclick();
   const [date,subject]=dialog.by('filters').children;
@@ -65,13 +66,14 @@ test('날짜와 교과로 서버에 요청하고, 늦게 도착한 이전 결과
   assert.deepEqual(calls[4].query,{});
   calls[4].resolve({history:[]});
   await nextTurn();
+  assert.equal(dialog.by('guide').hidden,true);
   assert.match(dialog.textContent,/아직 지난 수업/);
 });
 
 test('핵심과 퀴즈를 차례로 보고 힌트 후 다시 답해 오늘 수업으로 돌아온다',async t=>{
   setup(t);
   const answers=[];
-  let returns=0;
+  const returns=[];
   const dialog=openCatchup({
     list:async()=>({history:[math]}),
     read:async id=>{assert.equal(id,'m');return detail;},
@@ -79,7 +81,7 @@ test('핵심과 퀴즈를 차례로 보고 힌트 후 다시 답해 오늘 수�
       answers.push([id,index]);
       return index===1?{correct:true,explanation:'분자 1과 2를 더해요.'}:{correct:false,hint:'분모를 봐요.'};
     },
-    onReturn:()=>returns++
+    onReturn:(...args)=>returns.push(args)
   });
   await nextTurn();
   await dialog.rows()[0].onclick();
@@ -96,8 +98,90 @@ test('핵심과 퀴즈를 차례로 보고 힌트 후 다시 답해 오늘 수�
   assert.match(dialog.textContent,/분자 1과 2/);
   assert.deepEqual(answers,[['m',0],['m',1]]);
   dialog.by('home').onclick();
-  assert.equal(returns,1);
+  assert.deepEqual(returns,[[{title:math.title,subject:math.subject}]]);
   assert.equal(dialog.isConnected,false);
+});
+
+test('오답 후 복귀하거나 완료 후 목록을 거쳐 복귀하면 수업 정보를 전달하지 않는다',async t=>{
+  setup(t);
+  const returns=[];
+  for(const correct of [false,true]){
+    const dialog=openCatchup({
+      list:async()=>({history:[math]}),read:async()=>detail,answer:async()=>({correct}),
+      onReturn:(...args)=>returns.push(args)
+    });
+    await nextTurn();
+    await dialog.rows()[0].onclick();
+    dialog.by('primary').onclick();
+    await dialog.choices()[correct?1:0].onclick();
+    if(correct)dialog.by('list-link').onclick();
+    dialog.by('home').onclick();
+  }
+  assert.deepEqual(returns,[[],[]]);
+});
+
+test('날짜와 차시별로 핵심 확인, 다시 도전, 복습 완료를 표시하고 완료를 유지한다',async t=>{
+  setup(t);
+  const progress=new Map();
+  const history=[math,{...math,id:'other'},{...math,date:'2026-12-14'}];
+  const service={
+    list:async()=>({history}),
+    read:async()=>detail,
+    answer:async(id,index)=>({correct:index===1})
+  };
+  const dialog=openCatchup({...service,progress});
+  await nextTurn();
+  const stages=d=>d.rows().map(row=>row.by('stage').textContent);
+  assert.deepEqual(stages(dialog),['','','']);
+  await dialog.rows()[0].onclick();
+  dialog.by('back').onclick();
+  assert.deepEqual(stages(dialog),['핵심 확인','','']);
+  async function choose(index){
+    await dialog.rows()[0].onclick();
+    dialog.by('primary').onclick();
+    await dialog.choices()[index].onclick();
+  }
+  await choose(0);
+  dialog.by('core').onclick();
+  dialog.by('back').onclick();
+  assert.deepEqual(stages(dialog),['다시 도전','','']);
+  dialog.by('reset').onclick();
+  await nextTurn();
+  assert.deepEqual(stages(dialog),['다시 도전','','']);
+  await choose(1);
+  dialog.by('list-link').onclick();
+  assert.deepEqual(stages(dialog),['복습 완료','','']);
+  await choose(0);
+  dialog.by('back').onclick();
+  assert.deepEqual(stages(dialog),['복습 완료','','']);
+  assert.deepEqual([...progress],[[math.date+':'+math.id,'done']]);
+  const reopened=openCatchup({...service,progress});
+  await nextTurn();
+  assert.deepEqual(stages(reopened),['복습 완료','','']);
+  const separate=openCatchup(service);
+  await nextTurn();
+  assert.deepEqual(stages(separate),['','','']);
+});
+
+test('수업 날짜가 다르거나 채점 결과가 올바르지 않으면 진행 단계를 올리지 않는다',async t=>{
+  setup(t);
+  const progress=new Map();
+  let mismatch=true;
+  const dialog=openCatchup({
+    progress,list:async()=>({history:[math]}),
+    read:async()=>mismatch?{...detail,date:korean.date}:detail,
+    answer:async()=>({correct:'false'})
+  });
+  await nextTurn();
+  await dialog.rows()[0].onclick();
+  assert.equal(progress.size,0);
+  mismatch=false;
+  await dialog.by('more').onclick();
+  dialog.by('primary').onclick();
+  await dialog.choices()[0].onclick();
+  assert.match(dialog.textContent,/확인하지 못했어/);
+  dialog.by('back').onclick();
+  assert.equal(dialog.rows()[0].by('stage').textContent,'핵심 확인');
 });
 
 test('다른 수업으로 바꾸거나 닫으면 지난 요청이 남은 화면을 바꾸지 않는다',async t=>{
@@ -128,8 +212,10 @@ test('다른 수업으로 바꾸거나 닫으면 지난 요청이 남은 화면�
 test('요청 실패 시 복습을 재시도하고, 새 창을 열면 이전 답변을 폐기한다',async t=>{
   setup(t);
   const pending=Promise.withResolvers();
+  const progress=new Map();
   let count=0;
   const dialog=openCatchup({
+    progress,
     list:async()=>{if(++count===1)throw new Error('private');return {history:[math]};},
     read:async()=>detail,answer:()=>pending.promise
   });
@@ -139,9 +225,10 @@ test('요청 실패 시 복습을 재시도하고, 새 창을 열면 이전 답�
   await dialog.rows()[0].onclick();
   dialog.by('primary').onclick();
   const waiting=dialog.choices()[1].onclick();
-  const other=openCatchup({list:async()=>({history:[korean]})});
+  const other=openCatchup({progress,list:async()=>({history:[korean]})});
   pending.resolve({correct:true,explanation:'이전 수업의 답'});
   await waiting;
+  assert.deepEqual([...progress.values()],['read']);
   assert.equal(dialog.isConnected,false);
   assert.match(other.textContent,/주장과 근거/);
   assert.doesNotMatch(other.textContent,/이전 수업의 답/);
