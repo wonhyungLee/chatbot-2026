@@ -79,7 +79,9 @@ test('직전 발문에 답한 한 낱말은 근거가 있는 화살표로 정리
   reply.note='메뚜기 → 개구리 / 애벌레 → 개구리';
   assert.equal((await request('answer',data)).note,'애벌레 → 개구리');
   reply={kind:'chat',answer:reply.answer,note:''};
-  rejected(await request('answer',data),'repeat');
+  const recovered=await request('answer',data);
+  assert.equal(recovered.note,'애벌레 → 개구리');
+  assert.match(recovered.answer,/두 화살표가 왜/);
 });
 
 test('질문에는 메모를 쓰지 않고, 자료에 있어도 학생이 설명하지 않은 사실은 옮기지 않는다',async t=>{
@@ -120,7 +122,7 @@ test('모델이 오답, 복사, 잘라낸 말, 채점, 개인정보를 생성하
     {note:question},{note:'정리: '+question},{note:'[정리] '+question},{note:question.slice(0,20)},
     {note:question.slice(0,-2)+'다'},{note:'메뚜기가 개구리를 먹어.'},{note:'글'.repeat(61)},
     {answer:'정답이야! 이제 뭘 할까?'},{answer:'몇 개야? 또 뭐가 있니?'},{answer:'네 이름은 뭐야?'},
-    {note:'죽고 싶어'},{kind:'misconception'},{kind:'chat'}
+    {note:'죽고 싶어'},{kind:'chat'}
   ])rejected(parse(bad));
   for(const text of ['개구리는 뭘 먹어?','메뚜기가 개구리를 먹어.','먹이그물은 한 줄로 이어져.']){
     input.data.question=text;
@@ -129,6 +131,72 @@ test('모델이 오답, 복사, 잘라낸 말, 채점, 개인정보를 생성하
   for(const kind of ['question','chat','misconception','unsure']){
     assert.deepEqual(parse({kind,note:''}),{...accepted,note:''});
   }
+});
+
+test('모델이 대화만 이어 가도 각 차시에서 학생이 설명한 새 요점을 남긴다',async t=>{
+  const answer='그 뜻을 조금 알겠어. 다른 예도 알려 줄래?';
+  let kind;
+  mockSolar(t,async()=>completion({kind,note:'',answer}));
+  for(kind of ['chat','unsure']){
+    for(const [lesson,question,expected] of [
+      [1,'물은 비생물이야.',/비생물.*물/u],
+      [2,'화살표는 먹히는 쪽에서 먹는 쪽으로 향해.',/먹히는.*→.*먹는/u],
+      [3,'먹이그물은 여러 먹이사슬이 얽혀 있어.',/먹이그물.*먹이사슬/u],
+      [4,'나무를 베면 새가 살 곳이 줄어들어.',/나무.*→.*살 곳.*줄/u],
+      [5,'일회용품을 줄여야 해.',/일회용품.*줄/u]
+    ]){
+      const turn={...payload,question,dialogue:{...dialogue,lesson,previous:'',notes:[]}};
+      const result=await request('answer',turn);
+      assert.equal(result.mode,'노트 대화',question);
+      assert.match(result.note,expected,question);
+      assert.equal(result.answer,answer);
+      assert.equal(result.shareable,false);
+      assert.notEqual(result.note,question);
+    }
+  }
+});
+
+const triangle={title:'삼각형 알아보기',keySentence:'삼각형은 세 개의 변과 세 개의 꼭짓점을 가진 도형이에요.'};
+const fractions={title:'분수의 덧셈',keySentence:'분모가 같은 분수는 분자끼리 더하고 분모는 그대로 둬요.',examples:'1/5 + 2/5 = 3/5'};
+const argument={title:'주장과 근거',keySentence:'근거는 주장을 뒷받침하는 까닭이나 자료입니다.'};
+function customTurn(material,question,notes=[]){
+  return {...payload,lessons:[material],question,dialogue:{...dialogue,lesson:1,previous:'',notes}};
+}
+
+test('교사 교안에서도 요약 누락을 보완하고 중복·교안 밖·원문 메모는 제외한다',async t=>{
+  const answer='한 가지 배웠어. 그 까닭도 알려 줄래?';
+  let generation={kind:'unsure',note:'',answer};
+  mockSolar(t,async()=>completion(generation));
+  for(const [lesson,question,expected] of [
+    [triangle,'삼각형은 변이 세 개인 도형이야.',/삼각형.*세 개/u],
+    [fractions,'분모가 같은 분수는 분자끼리 더해.',/분자끼리 더/u],
+    [fractions,'1/5 + 2/5 = 3/5',/결과 3\/5/u],
+    [argument,'근거는 주장을 뒷받침하는 이유야.',/근거.*주장/u]
+  ]){
+    const {note}=await request('answer',customTurn(lesson,question));
+    assert.match(note,expected,question);
+    assert.ok(!note.includes(question));
+    assert.equal((await request('answer',customTurn(lesson,question,[note]))).note,'');
+  }
+  assert.equal((await request('answer',customTurn(triangle,'물은 비생물이야.'))).note,'');
+  generation={kind:'explanation',note:'삼각형의 변은 네 개야.',answer};
+  const good=customTurn(triangle,'삼각형은 변이 세 개인 도형이야.');
+  assert.match((await request('answer',good)).note,/세 개/u);
+  generation={kind:'misconception',note:'삼각형의 변은 세 개야.',answer};
+  assert.deepEqual(await request('answer',good),{...accepted,answer,note:''});
+});
+
+test('로컬에서 이미 판별한 오개념은 AI가 설명으로 오인해도 메모를 남기지 않는다',async t=>{
+  const solar=mockSolar(t);
+  for(const data of [
+    customTurn(triangle,'삼각형은 변이 네 개인 도형이야.'),
+    customTurn(fractions,'분모가 같은 분수는 분모끼리 더해.'),
+    customTurn(fractions,'1/5 + 2/5 = 3/10'),
+    customTurn(DEFAULT_LESSONS[0],'물은 생물이야.'),
+    customTurn(DEFAULT_LESSONS[1],'화살표는 먹는 쪽에서 먹히는 쪽으로 향해.'),
+    customTurn(DEFAULT_LESSONS[2],'메뚜기가 개구리를 먹어.')
+  ])assert.deepEqual(await request('answer',data),notebookFallback,data.question);
+  assert.equal(solar.mock.callCount(),0);
 });
 
 test('키 없음, 제공자 오류, 비정상 출력은 일반 AI 대화로 우회하지 않는다',async t=>{

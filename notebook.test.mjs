@@ -181,3 +181,52 @@ test('뒤늦게 도착한 답이 다른 대화나 일시정지한 화면에 들�
     pause(false);
   }
 });
+
+test('필기가 빠진 설명은 다시 입력하지 않고 보완할 수 있고 중복 시에는 기존 메모를 안내한다',async t=>{
+  const {open,get,teach,requests,memos,events}=exercise(t,{reduced:true});
+  open();
+  await teach('이쪽으로');
+  assert.equal(get('.nb-feedback').hidden,false);
+  assert.equal(get('.nb-retry').hidden,false);
+  get('.nb-retry').onclick();
+  assert.equal(get('textarea').value,'이쪽으로');
+  assert.equal(requests.length,1);
+  await teach('개구리 쪽으로요');
+  assert.deepEqual(memos(),['메뚜기 → 개구리']);
+  assert.equal(get('.nb-feedback').hidden,true);
+  assert.match(get('.nb-status').textContent,/1번 메모/);
+  await teach('개구리 쪽으로요');
+  assert.equal(memos().length,1);
+  assert.match(get('.nb-feedback span').textContent,/1번에 이미/);
+  assert.equal(get('.nb-retry').hidden,true);
+  assert.equal(events.length,1);
+  await teach('이건 뭐야?');
+  assert.equal(get('.nb-retry').hidden,true);
+  assert.equal(memos().length,1);
+});
+
+test('답을 받기 전에 닫은 창에는 설명을 복원하되 자동 재전송하거나 새 수업으로 넘기지 않는다',async t=>{
+  let release;
+  const {open,get,teach,requests,memos,chat,notebook}=exercise(t,{reduced:true,ask:()=>new Promise(done=>{release=done;})});
+  open();
+  const first=chat()[0],text='개구리가 메뚜기 먹어';
+  const pending=teach(text);
+  get('.nb-close').onclick();open();
+  assert.equal(get('textarea').value,text);
+  assert.equal(requests.length,1);
+  assert.equal(chat().length,1);
+  release({mode:'노트 대화',answer:'예전 답',note:'예전 메모'});
+  await pending;
+  assert.deepEqual(memos(),[]);
+  const next=teach(text);
+  assert.equal(requests[1].previous,first);
+  release({mode:'노트 기본'});
+  await next;
+  assert.deepEqual(memos(),['메뚜기 → 개구리']);
+  const other=teach('애벌레');
+  notebook.clear();open();
+  assert.equal(get('textarea').value,'');
+  release({mode:'노트 기본'});
+  await other;
+  assert.deepEqual(memos(),[]);
+});

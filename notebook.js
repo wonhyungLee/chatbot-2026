@@ -45,6 +45,10 @@ const template=`
     <section class="nb-chat" aria-label="초록이와 대화">
       <div class="nb-log" role="log" aria-label="가르쳐주기 대화" tabindex="0"></div>
       <form class="nb-form">
+        <div class="nb-feedback" hidden>
+          <span role="status"></span>
+          <button type="button" class="nb-retry">다시 설명하기</button>
+        </div>
         <div class="nb-tools">
           <button type="button" class="nb-prompt">다른 질문 해 줘</button>
           <div class="nb-revising" hidden><span></span><button type="button" class="nb-cancel">취소</button></div>
@@ -98,13 +102,12 @@ export function createConversation(){
   const messages=[],notes=[];
   return {
     messages,notes,
-    context(ai,editing){
+    context(ai,editing,last=messages.at(-1)){
       // Never replay notes written while the teacher had AI paused.
       const allowed=item=>!ai||item.shareWithAI;
       const recent=notes.filter(allowed);
       const target=notes[editing];
       if(target&&allowed(target))recent.push(...recent.splice(recent.indexOf(target),1));
-      const last=messages.at(-1);
       return {previous:last?.role==='bot'&&allowed(last)?last.text:'',
         notes:(ai?recent.slice(-3):recent).map(item=>item.text),revising:editing>=0};
     },
@@ -126,7 +129,7 @@ export function createConversation(){
 
 export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Boolean(ask)}){
   const book=createConversation();
-  let dialog=null,questionIndex=0;
+  let dialog=null,questionIndex=0,interrupted=null;
   function open(lesson,number){
     if(dialog?.open)return;
     const current=dialog=document.createElement('dialog');
@@ -140,12 +143,26 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
     const status=find('.nb-status'),skip=find('.nb-skip'),send=find('.nb-send');
     const prompt=find('.nb-prompt'),revise=find('.nb-revising');
     const questions=starters(lesson);
+    const feedback=find('.nb-feedback'),retry=find('.nb-retry');
+    let retryTurn=null,inFlight=null,retryPrompt=null;
+    function hint(message,turn=null){
+      feedback.hidden=!message;
+      find('.nb-feedback span').textContent=message;
+      retryTurn=turn;
+      retry.hidden=!turn||Boolean(input.value);
+    }
     let editing=-1,frame=0,pending=null,draft='',finish=null;
     const look=mood=>{find('.nb-bud').innerHTML=face(mood);};
     const bottom=box=>{box.scrollTop=box.scrollHeight;};
     const alive=()=>dialog===current;
     function dismiss(){
       if(!alive())return;
+      // Closing during a request must not leave an unanswered student
+      // bubble. Restore the draft on this lesson only, without resending it.
+      if(pending&&inFlight){
+        interrupted=inFlight;
+        book.messages.pop();
+      }
       dialog=null;
       pending?.abort();
       cancelAnimationFrame(frame);
@@ -163,6 +180,9 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
       send.disabled=Boolean(pending)||!input.value.trim();
       find('output').textContent=input.value.length+' / '+LIMIT;
       error.hidden=true;
+      retry.hidden=!retryTurn||Boolean(input.value);
+      if(retryTurn)feedback.hidden=Boolean(input.value);
+      else if(input.value)feedback.hidden=true;
     }
     current.refresh=()=>{
       const enabled=canUseAI();
@@ -188,7 +208,7 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
     function say(text,role,shareWithAI){bubble(book.say(text,role,shareWithAI));}
     function edit(index){
       if(pending)return;
-      finish?.();
+      finish?.();hint('');retryPrompt=null;
       if(editing<0)draft=input.value;
       editing=index;
       const active=editing>=0;
@@ -200,6 +220,17 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
       meter();input.focus();
     }
     find('.nb-cancel').onclick=()=>edit(-1);
+    function restore({text,correcting,previous}){
+      if(correcting>=0)edit(correcting);
+      // A correction should answer the original question, even when the
+      // bot's request for clarification mentioned a different example.
+      retryPrompt=previous;
+      input.value=text;
+      hint('');meter();input.focus();
+    }
+    retry.onclick=()=>{
+      if(retryTurn&&!pending&&!input.value)restore(retryTurn);
+    };
     function display(index=-1){
       const count=book.notes.length;
       find('.nb-empty').hidden=count>0;
@@ -218,7 +249,7 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
       });
       const done=()=>{
         current.dataset.phase=count?'read':'listen';
-        status.textContent=count?'핵심 메모 '+count+'개':'배울 준비 끝!';
+        status.textContent=index>=0?(index+1)+'번 메모를 적었어!':count?'핵심 메모 '+count+'개':'배울 준비 끝!';
         skip.hidden=true;
         look(index>=0?'happy':'idle');
       };
@@ -255,11 +286,15 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
     skip.onclick=()=>finish?.();
     prompt.onclick=()=>{
       if(pending)return;
+      hint('');retryPrompt=null;
       questionIndex=(questionIndex+1)%questions.length;
       say(questions[questionIndex],'bot',canUseAI());
       input.focus();
     };
-    input.addEventListener('input',meter);
+    input.addEventListener('input',()=>{
+      if(!input.value)retryPrompt=null;
+      meter();
+    });
     input.addEventListener('keydown',event=>{
       if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&event.keyCode!==229){
         event.preventDefault();
@@ -279,17 +314,21 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
           flag?'수업 내용을 네 말로 설명해 줘.':'한 글자 이상, 240자 안으로 적어 줘.';
         error.hidden=false;input.focus();return;
       }
-      finish?.();
+      finish?.();hint('');
       const useAI=canUseAI();
-      const local=book.context(false,editing);
-      const context=useAI?book.context(true,editing):null;
+      const previous=retryPrompt||book.messages.at(-1);
+      retryPrompt=null;
+      const local=book.context(false,editing,previous);
+      const context=useAI?book.context(true,editing,previous):null;
       const correcting=editing;
+      const turn={text,correcting,previous};
       say(text,'student',false);
       if(editing>=0)edit(-1);
       else input.value='';
       input.focus();meter();
       let result=null,sharedContext=false;
       if(useAI){
+        inFlight=turn;
         const controller=pending=new AbortController();
         const timer=setTimeout(()=>controller.abort(),14500);
         const wait=bubble({role:'bot',text:'네 설명을 생각하고 있어…'});
@@ -305,7 +344,7 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
         }catch{/* Continue privately when the server is unavailable. */}
         finally{clearTimeout(timer);}
         if(!alive())return;
-        wait.remove();pending=null;
+        wait.remove();pending=null;inFlight=null;
         prompt.disabled=false;meter();
       }
       if(!result)result=teachLocally({text,lesson,...local});
@@ -316,7 +355,19 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
         if(correcting<0)onWrite();
       }else{
         current.dataset.phase=book.notes.length?'read':'listen';
-        status.textContent=correcting>=0?'기존 메모를 남겨 뒀어.':'듣고 있어!';
+        const duplicate=result.duplicate??book.notes.findIndex(n=>sameMemo(n.text,result.note)||sameMemo(n.original,text));
+        status.textContent=book.notes.length?'핵심 메모 '+book.notes.length+'개':'설명 기다리는 중';
+        if(duplicate>=0){
+          const row=notes.children[duplicate];
+          sheet.scrollTop=Math.max(0,row.offsetTop-12);
+          hint((duplicate+1)+'번에 이미 적은 내용이야.');
+        }else if(correcting>=0){
+          hint('아직 메모를 바꾸지 않았어. 설명을 조금 더 보태 줘.',turn);
+        }else if(/[?？]$|^(?:왜$|뭐야$|안녕|고마워|반가워|응$|몰라$)/u.test(text)){
+          hint('네가 배운 내용을 설명해 주면 노트에 적을게.');
+        }else{
+          hint(result.clarify?'자료와 한 번 더 비교해 보고 적자.':'조금 더 자세히 알려 주면 적을게.',turn);
+        }
         look('curious');
       }
     });
@@ -325,11 +376,15 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
     current.refresh();meter();
     current.showModal();
     display();bottom(log);
+    if(interrupted){
+      restore(interrupted);interrupted=null;
+      hint('답을 받기 전에 창이 닫혔어. 설명을 다시 보내 줘.');
+    }
     if(matchMedia('(pointer: fine)').matches)input.focus();
   }
   return {
     open,
     refresh(){dialog?.refresh();},
-    clear(){dialog?.dismiss();book.clear();questionIndex=0;}
+    clear(){dialog?.dismiss();book.clear();questionIndex=0;interrupted=null;}
   };
 }

@@ -22,6 +22,7 @@ const system=evidence=>[
   /먹이|먹는|먹히는/u.test(evidence.join(' '))&&'누가 무엇을 먹는지 설명하면 note는 먹히는 생물 → 먹는 생물 순서로 간결하게 써. 여러 관계는 / 로 나눠. 예를 들어 개구리가 메뚜기를 먹는다고 처음 설명하면 “메뚜기 → 개구리”로 적고 “개구리는 또 뭘 먹어?”라고 물어봐. 이 질문에 “애벌레”라고 답하면 자료에서 확인한 뒤 “애벌레 → 개구리”라고 적고, 두 화살표가 모이는 까닭처럼 다음 내용을 물어봐. 이미 배운 먹이를 다시 적거나 또 다른 먹이를 묻지 마. 이 예의 생물과 관계를 다른 수업에 섞지 마.',
   '오개념이면 동의하거나 내용을 반복하지 말고 자료 속 단서로 다시 물어봐. 질문이나 잡담이면 수업으로 부드럽게 돌아와. 개인정보를 묻지 마.',
   'kind는 정확한 설명이면 explanation, 질문이면 question, 잡담이면 chat, 잘못된 설명이면 misconception, 판단하기 어려우면 unsure야.',
+  '정의, 분류, 방법, 원인과 결과, 예시, 계산식도 배운 내용이야. 짧아도 바로 앞 질문에 맞는 답이라면 explanation으로 보고 메모를 남겨. 인사만 하거나 근거가 부족하면 추측해서 적지 마.',
   'note는 explanation일 때만 방금 배운 핵심을 새로운 표현으로 짧게 다시 구성한 한 줄이야. 60자 이내로 쓰고 라벨, 인용, 원문 복사, 끝만 자르기, 단순 어미 변경은 금지야.',
   'revising이 참이면 고쳐 설명한 내용을 반영해. 이전 메모나 교재에서 새 발화에 없는 주장을 옮기지 마. 나머지 경우 note는 빈 문자열이야.',
   'JSON 객체 하나만 출력해. {"kind":"explanation","reaction":"….","followUp":"…?","note":"…"}'
@@ -48,16 +49,25 @@ export function notebookInput({question,dialogue,lessons,open},allowed,grounded)
   const excerpts=evidence.map(value=>value.slice(0,600));
   const sources=excerpts.map(sentence=>({lessonIndex:lesson,sentence}));
   const relevant=text=>grounded(text,sources,lessons);
-  const fromStudent=text=>grounded(text,[{lessonIndex:lesson,sentence:question}],lessons);
+  const studentSources=[{lessonIndex:lesson,sentence:question}];
+  const fromStudent=text=>grounded(text,studentSources,lessons);
   const related=relevant(question);
   // A one-word answer can complete a fact only when the preceding question
   // and this lesson independently support the same relationship.
   const local=teachLocally({text:question,lesson:focus,previous,notes,revising});
+  // The on-device tutor can identify a reversed relationship or a wrong
+  // calculation before generation. Its clarification must not become a fact.
+  if(local.clarify)return null;
+  // Local templates can label facts with lesson vocabulary the child did
+  // not use verbatim (e.g. "비생물 요소의 예"). Check the lesson and the
+  // student's statement separately. Keep the full comparison for AI text.
+  const supportsLocal=text=>grounded(text,studentSources,[]);
+  const contradicts=text=>Boolean(teachLocally({text,lesson:focus}).clarify);
   const continuation=previous&&relevant(previous)&&compact(question).length<=22?local.note:'';
   if(!related&&!continuation&&!open&&!(previous&&relevant(previous)&&/^(그|왜|또|그러|이건|맞아|응|아니|둘|두개)/u.test(compact(question))))return null;
   return {
     data:{question,notes,previous,revising,evidence:excerpts},
-    related,relevant,fromStudent,continuation,local
+    related,relevant,fromStudent,continuation,local,supportsLocal,contradicts
   };
 }
 
@@ -73,6 +83,24 @@ function isRewrite(question,note){
 function consistent(text,material){
   if(!safeFoodReply(text,material))return false;
   return !/먹이그물(?:은|이)(?:먹이사슬)?한줄|먹이사슬(?:은|이)여러.{0,8}얽|분모(?:도|끼리|를)더(?:한|해|하)/u.test(compact(text));
+}
+
+function localSummary(input,allowed){
+  const {question,evidence,notes}=input.data;
+  const original=input.local?.note;
+  if(!original)return '';
+  // Represent the result of a checked calculation without copying the equation.
+  const text=original.replace(/^(덧셈|뺄셈|곱셈|나눗셈) · (.+) = ([\d./]+)$/u,'$1 결과 $3 · $2');
+  if(text.length>60||!safe(text,allowed)||sameMemo(question,text)||
+    notes.some(old=>sameMemo(old,text)||sameMemo(old,original)))return '';
+  const material=evidence.join(' ');
+  // A cause-and-effect arrow in an environment lesson is not a food chain.
+  // Check the factual part of the device template, excluding its category.
+  let fact=text.replace(/^환경 보호 실천 · /u,'');
+  if(!/먹이|먹는|먹히|잡아먹|화살표/u.test(material+question))fact=fact.replaceAll('→',' ');
+  if(!consistent(fact,material)||!input.relevant(fact))return '';
+  if(input.continuation&&sameMemo(original,input.continuation))return text;
+  return input.related&&input.supportsLocal(fact)&&isRewrite(question,text)?text:'';
 }
 
 export function notebookReply(choice,input,allowed){
@@ -101,21 +129,29 @@ export function notebookReply(choice,input,allowed){
   if(/(?:요|죠|니다|니까)[.!?。！？]/u.test(spoken)||
     ![spoken,...(note?[note]:[])].every(text=>safe(text,allowed)&&consistent(text,material)))return reject('review');
   const asks=/^(?:왜(?!냐하면)|어떻게|무슨뜻)|(?:뭐야|뭐지|뭘까|맞아|맞지|알려줘|설명해줘|해줄래|모르겠어|일까|인가요|왜그래|어떻게돼)$/u.test(compact(question))||/[?？]/u.test(question);
-  if(kind!=='explanation'){
+  const conversation=memo=>({mode:'노트 대화',answer:spoken,note:memo,shareable:false,sources:[]});
+  if(input.local?.clarify)return reject('question');
+  if(kind==='misconception'||kind==='question'||asks||!consistent(question,material)){
+    if(kind==='explanation')return reject('question');
     if(repeated)return reject('repeat');
-    if(note)return reject('kind');
-    return {mode:'노트 대화',answer:spoken,note:'',shareable:false,sources:[]};
+    // A generic fallback would rerun local recording in the client, even
+    // when the model explicitly asked the learner to revisit this idea.
+    return conversation('');
   }
-  if(asks||!consistent(question,material))return reject('question');
-  const supported=text=>text&&!sameMemo(text,question)&&!notes.some(old=>sameMemo(old,text))&&
+  const supported=text=>text&&!input.contradicts?.(text)&&!sameMemo(text,question)&&!notes.some(old=>sameMemo(old,text))&&
     input.relevant(text)&&((input.continuation&&sameMemo(text,input.continuation))||
     (input.related&&input.fromStudent(text)&&isRewrite(question,text)));
-  // Prefer the learner's single verified arrow, even when the AI added
-  // another relationship from the examples. Never copy that extra fact.
-  const concise=input.local?.note;
-  const singleLink=/^[가-힣]+ → [가-힣]+$/u.test(concise)&&supported(concise);
-  const memo=singleLink||!supported(note)?concise:note;
-  if(!supported(memo)||!safe(memo,allowed)||!consistent(memo,material))return reject('grounding-check');
+  // A valid short explanation can be labelled chat/unsure. In that case
+  // only a separately grounded local summary may enter the notebook.
+  const concise=localSummary(input,allowed);
+  const singleLink=/^[가-힣]+ → [가-힣]+$/u.test(concise);
+  const memo=kind==='explanation'&&!singleLink&&supported(note)?note:concise;
+  if(!memo){
+    if(kind==='explanation')return reject('grounding-check');
+    if(repeated)return reject('repeat');
+    if(note)return reject('kind');
+    return conversation('');
+  }
   const nextQuestion=singleLink&&nextFoodQuestion(memo,notes,material);
   // Advance to the reason the arrows converge instead of asking for a
   // third example once both foods in the picture have been explained.
@@ -125,7 +161,7 @@ export function notebookReply(choice,input,allowed){
       return {mode:'노트 대화',answer:next,note:memo,shareable:false,sources:[]};
   }
   if(repeated)return reject('repeat');
-  return {mode:'노트 대화',answer:spoken,note:memo,shareable:false,sources:[]};
+  return conversation(memo);
 }
 
 export async function solarNotebook(input,{apiKey,model,endpoint,timeout,allowed}){

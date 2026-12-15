@@ -117,3 +117,114 @@ test('같은 생물로 모이는 화살표를 짚어 주고 둘 다라는 설명
   assert.equal(third.note,'두 먹이사슬이 만나는 곳 · 개구리');
   assert.match(third.reply,/두 사슬을 이어/);
 });
+
+test('학생의 짧은 방향 대답과 조사 없는 설명도 같은 메모로 기록한다',()=>{
+  const previous='메뚜기랑 개구리 카드를 놓았어. 화살표를 어느 쪽으로 그려야 해?';
+  for(const text of ['개구리한테','개구리 쪽이요','개구리 쪽으로요','개구리 쪽으로 그리면 돼','개구리가 메뚜기 먹어','개구리가 먹잖아'])
+    assert.equal(teach(text,{previous}).note,'메뚜기 → 개구리',text);
+  const first=teach('개구리 쪽이요',{previous});
+  const reason=teach('먹는 쪽으로',{previous:first.reply,notes:[first.note]});
+  assert.match(reason.note,/먹히는 생물 → 먹는 생물/);
+  assert.equal(teach('개구리한테',{previous:reason.reply,notes:[first.note,reason.note]}).note,'애벌레 → 개구리');
+  assert.equal(teach('개구리한테').note,'');
+});
+
+test('두 먹이를 한 번에 설명하면 두 연결을 남기고 기존 메모와 겹친 내용은 뺀다',()=>{
+  const previous='개구리 카드 한 장에 메뚜기랑 애벌레를 어떻게 연결해?';
+  for(const text of ['메뚜기랑 애벌레에서 개구리로','메뚜기랑 애벌레가 개구리한테 먹혀','개구리는 메뚜기랑 애벌레 먹어',
+    '개구리는 메뚜기도 먹고 애벌레도 먹어','개구리 먹이는 메뚜기랑 애벌레야']){
+    const first=teach(text,{previous});
+    assert.equal(first.note,'메뚜기 → 개구리 / 애벌레 → 개구리',text);
+    const next=teach(text,{previous,notes:['메뚜기 → 개구리']});
+    assert.equal(next.note,'애벌레 → 개구리',text);
+    assert.match(next.reply,/두 화살표/);
+    assert.equal(teach(text,{previous,notes:[first.note]}).note,'');
+  }
+  assert.equal(teach('둘 다 개구리한테',{previous}).note,'메뚜기 → 개구리 / 애벌레 → 개구리');
+  assert.equal(teach('애벌레도 개구리가 먹어').note,'애벌레 → 개구리');
+});
+
+test('줄어든다는 말은 뱀의 먹이를 물은 직후에만 기록하고 개체 수 변화는 예상으로 구분한다',()=>{
+  const previous='개구리가 사라지면 뱀의 먹이는 어떻게 달라질까?';
+  for(const text of ['줄어들어','줄어듦','줄어요','줄어','먹을 게 적어져']){
+    const first=teach(text,{previous});
+    assert.match(first.note,/먹이 한 가지를 잃음/,text);
+    assert.match(teach('늘어나',{previous:first.reply,notes:[first.note]}).note,/예상.*메뚜기/);
+  }
+  assert.equal(teach('줄어들어',{previous:'분모를 어떻게 할까?'}).note,'');
+  assert.equal(teach('다 없어져',{previous}).note,'');
+});
+
+test('기본 수업의 생물 구분, 환경 변화, 실천을 구어체로 설명해도 한 줄씩 남긴다',()=>{
+  const first=teach('생태계는 생물과 비생물로 이루어져 있어',{lesson:DEFAULT_LESSONS[0]});
+  assert.match(first.note,/생물 요소와 비생물 요소/);
+  assert.match(teach('나무',{lesson:DEFAULT_LESSONS[0],previous:first.reply}).note,/생물 요소의 예 · 나무/);
+  for(const [slot,text,expected] of [
+    [1,'생물은 살아 있고 비생물은 안 살아 있는 거야',/생명 활동/],
+    [1,'물은 살아 있지 않아',/비생물.*물/],
+    [4,'나무를 베면 새가 살 곳이 줄어들어',/나무.*→ 새가 살 곳이 줄어듦/],
+    [4,'환경이 바뀌면 생물도 영향을 받아',/환경이 바뀜 → 생물도 영향을 받음/],
+    [4,'숲에 쓰레기를 버리면 동물이 아파',/쓰레기.*→ 동물이 아플 수 있음/],
+    [5,'쓰레기를 아무 데나 버리지 않아',/아무 데나 버리지 않기/],
+    [5,'쓰레기를 주워요',/줍기/],
+    [5,'쓰레기를 쓰레기통에 버려',/쓰레기통/],
+    [5,'일회용품을 안 써',/일회용품 사용 줄이기/],
+    [5,'텀블러를 써',/텀블러 사용/],
+    [5,'물 아껴쓰기',/물 절약/]
+  ]){
+    const {note,reply}=teach(text,{lesson:DEFAULT_LESSONS[slot-1]});
+    assert.match(note,expected,text);
+    assert.ok(note.length<=48&&!sameMemo(note,text));
+    assert.match(reply,/\?$/);
+  }
+});
+
+test('분수의 덧셈과 주장·근거를 문맥에 맞춰 이어 쓰고 한국어 분수식도 검산한다',()=>{
+  const math={title:'분모가 같은 분수의 덧셈'};
+  const first=teach('분모는 그대로',{lesson:math});
+  assert.match(first.note,/분모 유지/);
+  assert.match(teach('분자끼리',{lesson:math,previous:first.reply}).note,/분자끼리 더하기/);
+  assert.match(teach('분자만 더하면 돼',{lesson:math}).note,/분자끼리/);
+  assert.equal(teach('5분의 1 더하기 5분의 2는 5분의 3이야',{lesson:math}).note,'덧셈 · 1/5 + 2/5 = 3/5');
+  assert.equal(teach('5분의 1 더하기 5분의 2는 10분의 3이야',{lesson:math}).clarify,true);
+  const language={title:'주장과 근거 구분하기'};
+  const claim=teach('글쓴이의 생각',{lesson:language});
+  assert.match(claim.note,/주장/);
+  assert.match(teach('이유',{lesson:language,previous:claim.reply}).note,/근거/);
+  assert.match(teach('주장에는 근거가 필요해',{lesson:language}).note,/주장을 뒷받침/);
+});
+
+test('명백한 오개념만 재확인 대상으로 표시하고 미분류 발화, 질문, 잡담은 비워 둔다',()=>{
+  for(const text of ['물은 생물이야','개구리가 뱀을 먹어','화살표가 먹히는 쪽으로 향한다','분모끼리 더한다','삼각형은 변이 네 개인 도형이야','근거는 글쓴이의 생각이야']){
+    const result=teach(text);
+    assert.equal(result.note,'',text);
+    assert.equal(result.clarify,true,text);
+  }
+  for(const text of ['개구리가 메뚜기를 먹나','개구리가 메뚜기를 먹는 거 맞나','분리수거가 뭐야','그 말은 모르겠어','안녕 잘 부탁해','분리수거 안 해','개구리인 것 같아','개구리가 메뚜기를 먹는지 모르겠어']){
+    const result=teach(text);
+    assert.equal(result.note,'',text);
+    assert.equal(result.clarify,undefined,text);
+  }
+});
+
+test('방향을 되물어도 두 카드 이름을 이어 받고, 부정한 연결과 중복된 원리는 적지 않는다',()=>{
+  const prompt='메뚜기랑 개구리 카드를 놓았어. 화살표를 어느 쪽으로 그려야 해?';
+  const unclear=teach('이쪽으로',{previous:prompt});
+  assert.equal(unclear.note,'');
+  assert.equal(teach('개구리 쪽으로요',{previous:unclear.reply}).note,'메뚜기 → 개구리');
+  assert.equal(teach('개구리가 메뚜기를 먹지 못해').note,'');
+  const notes=['메뚜기 → 개구리','애벌레 → 개구리'];
+  const reply=teach('개구리가 메뚜기랑 애벌레를 먹어서',{notes,previous:'두 화살표가 왜 개구리 쪽으로 모일까?'});
+  assert.match(reply.note,/두 먹이사슬이 만나는 곳/);
+  assert.equal(teach('개구리가 애벌레도 먹어',{notes}).note,'');
+});
+
+test('여러 생물을 한꺼번에 분류하면 예를 묶고, 서로 다른 분류가 섞이면 다시 묻는다',()=>{
+  const lesson=DEFAULT_LESSONS[0];
+  assert.equal(teach('물, 공기, 햇빛은 비생물 요소야',{lesson}).note,'비생물 요소의 예 · 물, 공기, 햇빛');
+  assert.equal(teach('나무와 버섯은 생물이지',{lesson}).note,'생물 요소의 예 · 나무, 버섯');
+  assert.equal(teach('물과 나무는 생물이야',{lesson}).clarify,true);
+  const notes=['메뚜기 → 개구리','애벌레 → 개구리'];
+  assert.match(teach('둘 다 먹어',{notes,previous:'두 화살표가 왜 개구리 쪽으로 모일까?'}).note,/두 먹이사슬/);
+  assert.equal(teach('둘 다 먹어',{notes}).note,'');
+});
