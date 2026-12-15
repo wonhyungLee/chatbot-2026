@@ -17,7 +17,7 @@ const animals='메뚜기|개구리|애벌레|나뭇잎|달팽이|올챙이|참�
 const animal='('+animals+')';
 const word=pattern=>new RegExp('(?<![가-힣])'+pattern,'gu');
 const arrowPair=word(animal+'\\s*([→←])\\s*(?='+animal+')');
-const eats=word(animal+'(?:이|가|은|는|도)\\s*'+animal+'(?:\\s*(?:와|과|랑|이랑|하고|,)\\s*'+animal+')?(?:을|를|도|만)\\s*(?:둘\\s*다|모두)?\\s*(?:잡아)?먹(?!히|이)');
+const eats=word(animal+'(?:이|가|은|는|도)\\s*(?:또\\s*)?'+animal+'(?:\\s*(?:와|과|랑|이랑|하고|,)\\s*'+animal+')?(?:을|를|도|만)\\s*(?:둘\\s*다|모두|다)?\\s*(?:잡아)?먹(?!히|이)');
 const eaten=word(animal+'(?:이|가|은|는|도)\\s*'+animal+'(?:한테|에게)\\s*(?:잡아)?먹[혀혔히힐]');
 const foodFirst=word(animal+'(?:을|를)\\s*'+animal+'(?:이|가|은|는)\\s*(?:잡아)?먹(?!히|이)');
 const directed=word(animal+'에서\\s*'+animal+'\\s*(?:쪽)?(?:으)?로');
@@ -102,6 +102,8 @@ function foodTurn(text,source,previous,notes){
   }
   if(/먹이그물|먹이사슬/u.test(compact)){
     if(/먹이그물(?:은|이).*한줄(?:이야|로만)|먹이사슬(?:은|이).*여러.*얽/u.test(compact))return say('한 줄로 이어지는 모습과 여러 줄이 만나는 모습을 비교해 보자. 어느 쪽이 그물처럼 보일까?');
+    if(/두먹이사슬.*개구리에서.*(?:만나|이어|연결)/u.test(compact)&&known.has('메뚜기→개구리')&&known.has('애벌레→개구리'))
+      return say('개구리가 두 길을 잇는구나. 개구리가 사라지면 어느 생물에게 영향이 갈까?','두 먹이사슬의 공통 생물 · 개구리');
     if(/먹이그물/u.test(compact)&&/여러|두.*사슬|얽|복잡|이어|연결|만나/u.test(compact))return say('여러 길이 만나는 게 중요한 단서구나. 두 사슬에서 함께 보이는 생물이 있을까?','먹이그물 · 여러 먹이사슬이 얽힌 모습');
     if(/먹이사슬/u.test(compact)&&/한줄|먹고먹히|먹는관계/u.test(compact))return say('먹고 먹히는 순서를 짚어 줬구나. 첫 두 생물부터 알려 줄래?','먹이사슬 · 먹고 먹히는 관계를 한 줄로 연결');
   }

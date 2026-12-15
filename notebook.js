@@ -299,15 +299,14 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
         prompt.disabled=true;meter();
         try{
           const data=await ask({text,...context},controller.signal);
-          sharedContext=!controller.signal.aborted&&canUseAI()&&data?.mode==='노트 대화';
-          if(sharedContext&&data.answer)
+          sharedContext=!controller.signal.aborted&&canUseAI()&&['노트 대화','노트 기본'].includes(data?.mode);
+          if(sharedContext&&data.mode==='노트 대화'&&data.answer)
             result={reply:data.answer,note:data.note};
         }catch{/* Continue privately when the server is unavailable. */}
         finally{clearTimeout(timer);}
         if(!alive())return;
         wait.remove();pending=null;
         prompt.disabled=false;meter();
-
       }
       if(!result)result=teachLocally({text,lesson,...local});
       const index=book.record(text,result,correcting,sharedContext);
@@ -321,7 +320,7 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
         look('curious');
       }
     });
-    if(!book.messages.length)book.say('오늘은 내가 학생이야! '+questions[questionIndex]);
+    if(!book.messages.length)book.say('오늘은 네가 선생님이야! '+questions[questionIndex]);
     book.messages.forEach(bubble);
     current.refresh();meter();
     current.showModal();

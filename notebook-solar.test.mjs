@@ -165,3 +165,16 @@ test('개인 링크·반별 수업 자료와 제한 재검사, 공유 중에도 
   assert.equal(solar.mock.callCount(),2);
   assert.deepEqual((await teacher('live/chat')).students[0].turns,[]);
 });
+
+test('가르쳐주기의 실제 첫 발문이 개인정보로 차단되지 않고 AI와 짧은 메모를 이어 간다',async t=>{
+  const first='오늘은 네가 선생님이야! 메뚜기랑 개구리 카드를 놓았어. 화살표를 어느 쪽으로 그려야 해?';
+  const turn={...payload,question:'개구리가 메뚜기를 먹어.',dialogue:{...dialogue,previous:first,notes:[]}};
+  const spoken='메뚜기에서 개구리로 이을게. 다른 먹이도 알려 줄래?';
+  let memo='메뚜기 → 개구리';
+  const solar=mockSolar(t,async()=>completion({answer:'아하! '+spoken,note:memo}));
+  for(const output of ['메뚜기 → 개구리','개구리가 메뚜기를 먹어.','']){
+    memo=output;
+    assert.deepEqual(await request('answer',turn),{...accepted,answer:spoken,note:'메뚜기 → 개구리'});
+  }
+  assert.equal(solar.mock.callCount(),3);
+});
