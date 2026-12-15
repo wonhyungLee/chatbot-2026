@@ -127,7 +127,7 @@ export function createConversation(){
   };
 }
 
-export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Boolean(ask)}){
+export function makeNotebook({face,check,onSupport,onWrite,ask,recall,canUseAI=()=>Boolean(ask)}){
   const book=createConversation();
   let dialog=null,questionIndex=0,interrupted=null;
   function open(lesson,number){
@@ -205,7 +205,11 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
       row.append(words);log.append(row);bottom(log);
       return row;
     }
-    function say(text,role,shareWithAI){bubble(book.say(text,role,shareWithAI));}
+    function say(text,role,shareWithAI){
+      const message=book.say(text,role,shareWithAI);
+      bubble(message);
+      return message;
+    }
     function edit(index){
       if(pending)return;
       finish?.();hint('');retryPrompt=null;
@@ -318,10 +322,11 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
       const useAI=canUseAI();
       const previous=retryPrompt||book.messages.at(-1);
       retryPrompt=null;
-      const local=book.context(false,editing,previous);
+      const local=book.context(false,editing,previous?.recalled?null:previous);
       const context=useAI?book.context(true,editing,previous):null;
       const correcting=editing;
       const turn={text,correcting,previous};
+      const review=useAI&&correcting<0&&recall?.(text,previous?.recalled);
       say(text,'student',false);
       if(editing>=0)edit(-1);
       else input.value='';
@@ -337,19 +342,26 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
         status.textContent='생각하는 중…';
         prompt.disabled=true;meter();
         try{
-          const data=await ask({text,...context},controller.signal);
-          sharedContext=!controller.signal.aborted&&canUseAI()&&['노트 대화','노트 기본'].includes(data?.mode);
-          if(sharedContext&&data.mode==='노트 대화'&&data.answer)
-            result={reply:data.answer,note:data.note};
+          if(review){
+            const past=await review(controller.signal);
+            if(!controller.signal.aborted&&canUseAI())result={reply:past.answer,note:'',recalled:past.record};
+          }else{
+            const data=await ask({text,...context},controller.signal);
+            sharedContext=!controller.signal.aborted&&canUseAI()&&['노트 대화','노트 기본'].includes(data?.mode);
+            if(sharedContext&&data.mode==='노트 대화'&&data.answer)
+              result={reply:data.answer,note:data.note};
+          }
         }catch{/* Continue privately when the server is unavailable. */}
         finally{clearTimeout(timer);}
         if(!alive())return;
         wait.remove();pending=null;inFlight=null;
         prompt.disabled=false;meter();
       }
+      if(review&&!result)result={reply:'지금은 지난 수업을 불러올 수 없어. 잠시 뒤에 다시 물어봐 줘.',note:''};
       if(!result)result=teachLocally({text,lesson,...local});
       const index=book.record(text,result,correcting,sharedContext);
-      say(result.reply,'bot',sharedContext);
+      const response=say(result.reply,'bot',sharedContext);
+      if(review)response.recalled=result.recalled;
       if(index>=0){
         display(index);
         if(correcting<0)onWrite();
@@ -357,7 +369,9 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
         current.dataset.phase=book.notes.length?'read':'listen';
         const duplicate=result.duplicate??book.notes.findIndex(n=>sameMemo(n.text,result.note)||sameMemo(n.original,text));
         status.textContent=book.notes.length?'핵심 메모 '+book.notes.length+'개':'설명 기다리는 중';
-        if(duplicate>=0){
+        if(review){
+          hint(result.recalled?'이제 네가 기억나는 점을 하나 가르쳐 줄래?':'');
+        }else if(duplicate>=0){
           const row=notes.children[duplicate];
           sheet.scrollTop=Math.max(0,row.offsetTop-12);
           hint((duplicate+1)+'번에 이미 적은 내용이야.');
@@ -370,16 +384,18 @@ export function makeNotebook({face,check,onSupport,onWrite,ask,canUseAI=()=>Bool
         }
         look('curious');
       }
+      bottom(log);
     });
     if(!book.messages.length)book.say('오늘은 네가 선생님이야! '+questions[questionIndex]);
     book.messages.forEach(bubble);
     current.refresh();meter();
     current.showModal();
-    display();bottom(log);
+    display();
     if(interrupted){
       restore(interrupted);interrupted=null;
       hint('답을 받기 전에 창이 닫혔어. 설명을 다시 보내 줘.');
     }
+    bottom(log);
     if(matchMedia('(pointer: fine)').matches)input.focus();
   }
   return {

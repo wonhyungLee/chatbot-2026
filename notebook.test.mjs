@@ -53,7 +53,7 @@ function exercise(t,config={}){
   }
   const notebook=makeNotebook({face:mood=>mood,check:value=>['private','help','safety','blocked'].includes(value)?value:null,
     onSupport:(...args)=>events.push(args),onWrite:(...args)=>events.push(args),
-    canUseAI:()=>!paused,ask(data,signal){requests.push(data);return config.ask?.(data,signal)??{mode:'노트 기본'};}
+    recall:config.recall,canUseAI:()=>!paused,ask(data,signal){requests.push(data);return config.ask?.(data,signal)??{mode:'노트 기본'};}
   });
   function open(){
     notebook.open(DEFAULT_LESSONS[2],'3차시');
@@ -229,4 +229,23 @@ test('답을 받기 전에 닫은 창에는 설명을 복원하되 자동 재전
   release({mode:'노트 기본'});
   await other;
   assert.deepEqual(memos(),[]);
+});
+
+test('가르쳐주기에서도 앞선 수업을 기억하되 복습 답변은 메모하거나 다음 AI 요청에 보내지 않는다',async t=>{
+  const record={id:'run-history',title:'바둑돌로 나눗셈하기'};
+  const {open,teach,requests,chat,memos,events}=exercise(t,{reduced:true,
+    recall(text,previous){
+      if(text==='지난 수업 기억나?')return async()=>({record,answer:record.title});
+      if(text==='그때 활동은?'&&previous===record)return async()=>({record,answer:'바둑돌을 나눠 놓자.'});
+      return null;
+    },ask:()=>({mode:'노트 대화',answer:'다른 먹이는 뭘까?',note:'메뚜기 → 개구리'})});
+  open();
+  await teach('지난 수업 기억나?');
+  assert.equal(chat().at(-1),record.title);
+  await teach('그때 활동은?');
+  assert.equal(chat().at(-1),'바둑돌을 나눠 놓자.');
+  assert.deepEqual([requests,memos(),events],[[],[],[]]);
+  await teach('개구리가 메뚜기를 먹어.');
+  assert.deepEqual(requests,[{text:'개구리가 메뚜기를 먹어.',previous:'',notes:[],revising:false}]);
+  assert.deepEqual(memos(),['메뚜기 → 개구리']);
 });

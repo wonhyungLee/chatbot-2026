@@ -5,6 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {handleRequest,resetRateLimitsForTests,setClassStorePathForTests} from './server.mjs';
 import {DEFAULT_LESSONS} from './default-lessons.js';
+import {classReview} from './walkthrough.js';
+import {recallSource} from './recall-source.js';
 
 const math={subject:'수학',sequence:8,date:'2026-12-13',period:2,title:'나눗셈과 곱셈',
   goal:'곱셈으로 나눗셈을 확인해요.',keySentence:'몫과 나누는 수를 곱해 확인해요.',
@@ -76,6 +78,48 @@ test('학생의 지난 수업은 실제 수업일 기준이며 개인 링크의 
   for(const token of ['',managementKey,other.managementKey])await review({token},403);
   await teacher('students/1/link',{});
   await review({id},403);
+});
+
+test('개인 링크의 지난 수업은 진행 중인 계획을 제외하고 종료한 학급 수업만 시간 순으로 거슬러 간다',async t=>{
+  const {teacher,start,end,create,students}=await setup(t);
+  const request=async(path,{method,body})=>{
+    assert.equal(path,'/api/student/review');
+    assert.equal(method,'POST');
+    const data=await call('student/review',{body:JSON.parse(body)});
+    return {ok:true,json:async()=>data};
+  };
+  const review=classReview(students[0].token,request);
+  const recall=(intent={kind:'last'},previous=null)=>recallSource({intent,previous,review});
+  assert.equal(await recall(),null);
+  await start();
+  await end();
+  const {plans:[first,next]}=await teacher('plans',{plans:[
+    math,{...math,period:3,sequence:9,title:'다음 수학 수업'}
+  ]});
+  const launch=async plan=>{
+    const {materialsAppliedAt}=await teacher('plans');
+    return teacher('live/start',{planId:plan.id,planRevision:plan.revision,materialsAppliedAt},201);
+  };
+  await launch(first);
+  await end();
+  await launch(next);
+  const previous=await recall();
+  assert.equal(previous.source,'class');
+  assert.equal(previous.subject,'수학');
+  assert.equal(previous.sequence,8);
+  assert.equal(previous.title,math.title);
+  assert.equal(previous.keySentence,math.keySentence);
+  assert.equal('quiz' in previous,false);
+  assert.equal(await recall({kind:'number',subject:'수학',number:9}),null);
+  const other=await create();
+  assert.equal(await recallSource({intent:{kind:'last'},review:classReview(other.students[0].token,request)}),null);
+  await end();
+  assert.equal((await recall()).sequence,9);
+  const older=await recall({kind:'earlier'},previous);
+  assert.equal(older.subject,'과학');
+  assert.equal(older.sequence,3);
+  assert.equal(older.title,DEFAULT_LESSONS[2].title);
+  assert.equal(await recall({kind:'earlier'},older),null);
 });
 
 test('실시간 결과는 시작과 종료 사이의 본 퀴즈만 집계하고 재도전·이중 전송·같은 수업 재시작을 구분한다',async t=>{

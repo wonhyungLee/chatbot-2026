@@ -1,4 +1,5 @@
 import { makeNotebook } from './notebook.js';
+import {recallRequest,recallReply} from './recall.js';
 import {studentVoice} from './student-voice.js';
 import { openCatchup, closeCatchup } from './catchup.js';
 import { startWordHunt } from './word-hunt.js';
@@ -131,6 +132,7 @@ let questionInFlight = false;
 let questionController = null;
 let lastTopic = '';
 let previousExplanation=null;
+let recalledLesson=null;
 let previousFree='';
 let chatState={mode:'open',sharing:false,epoch:0,startedAt:null,joined:false};
 let livePollVersion=0;
@@ -284,7 +286,7 @@ function studentQuizLabel(index) {
 function persistSession() { if(isDemoStudentWindow)return; sessionStorage.setItem('choroki-anonymous-progress-v1', JSON.stringify({ today: studentState.today, last: studentState.last, quizPassed: studentState.quizPassed, joined: studentState.joined, reflection: studentState.reflection, helpNote: studentState.helpNote })); }
 function restoreSession() { const saved = safeParse(sessionStorage.getItem('choroki-anonymous-progress-v1'), null); if (saved) Object.assign(studentState, saved); if (studentState.last >= studentState.today) studentState.last = Math.max(0, studentState.today - 1); }
 function showToast(message) { const prior = document.querySelector('.toast'); prior?.remove(); const toast = document.createElement('div'); toast.className = 'toast'; toast.textContent = message; document.body.append(toast); setTimeout(() => toast.remove(), 2500); }
-function setMode(mode) { const badge = document.querySelector('#answerMode'); badge.className = 'mode-badge chat-mode'; if (!mode||mode==='이어서'||mode==='표현 도움') badge.classList.add('solar'); else if (mode==='수업 자료'||mode.includes('검색')) badge.classList.add('search'); else badge.classList.add('offline'); badge.textContent = mode; }
+function setMode(mode) { const badge = document.querySelector('#answerMode'); badge.className = 'mode-badge chat-mode'; if (!mode||mode==='이어서'||mode==='표현 도움') badge.classList.add('solar'); else if (mode==='수업 자료'||mode==='지난 수업'||mode.includes('검색')) badge.classList.add('search'); else badge.classList.add('offline'); badge.textContent = mode; }
 
 function sourceHtml(index, label = '수업 자료 보기') { return `<button type="button" class="source-link" data-open-source="${index}">${escapeHTML(label)}</button>`; }
 const SOURCE_FIELD_LABELS = { goal: '배움 목표', keySentence: '핵심 문장', examples: '예시와 설명', activity: '수업 활동', assessment: '퀴즈', curriculum: '교육과정 안내' };
@@ -348,6 +350,7 @@ function interactiveFoodWeb(answer) {
 }
 
 function addMessage(text, role = 'bot', options = {}) {
+  recalledLesson=null;
   const row = document.createElement('div'); row.className = `message-row ${role}`;
   if (role === 'bot') {
     const avatar = document.createElement('button'); avatar.className = options.sproutMood?`nudge-reaction-character sprout-mood-avatar mood-${options.sproutMood}`:'mini-sprout'; avatar.type = 'button'; avatar.setAttribute('aria-label', options.sproutMood==='thinking'?'초록이가 생각하고 있어요':options.sproutMood==='happy'?'초록이가 기뻐해요':options.sproutMood==='comfort'?'초록이가 응원해요':'초록이와 대화하기'); avatar.dataset.bud=options.sproutMood||'idle';avatar.innerHTML=garden.face(avatar.dataset.bud);
@@ -458,6 +461,7 @@ const notebook=makeNotebook({
     if(hasPersonalInfo(text))return 'private';
     return coaching||containsUnsafeLessonInstruction(text)?'blocked':null;
   },
+  recall:prepareRecall,
   canUseAI:()=>chatState.mode!=='pause',
   async ask({text,previous,notes,revising},signal){
     const task={task:'notebook',lesson:studentState.today,previous,notes,revising};
@@ -574,7 +578,7 @@ function webActivityAvailable(){
   return studentState.today===3 && !isCustomLesson(lessons[2],3) && hasFoodWeb(lessons[2]);
 }
 function reviewSuggestion(){
-  return quizLessonFor(lessons,studentState.today)===studentState.today
+  return !linkedSessionInfo&&quizLessonFor(lessons,studentState.today)===studentState.today
     ? {label:'핵심 정리',intent:'concept'}
     : {label:'지난 시간에 뭐 배웠어?',intent:'summary'};
 }
@@ -585,7 +589,7 @@ function initialSuggestions() {
     {...review,icon:'book',initial:true},
     {label:'오늘은 뭐 해?',intent:'goal',icon:'sun',initial:true},
     {label:'퀴즈 내 줘',intent:'quiz',icon:'check',initial:true},
-    review.intent==='summary'
+    quizLessonFor(lessons,studentState.today)!==studentState.today
       ? {label:'지난 수업을 얼마나 기억하는지 확인해 볼래',intent:'diagnostic',icon:'compass',initial:true}
       : {label:'첫 활동 보기',intent:'activity-preview',icon:'compass',initial:true}
   ];
@@ -924,9 +928,7 @@ function classifyLocalIntent(text) {
   const normalized = normalizePrompt(text);
   const compact = normalized.replace(/\s/g, '').replace(/지난시간에/g, '지난시간').replace(/지난수업에/g, '지난수업');
   if (
-    /지난(?:수업|시간)?(?:내용|핵심|요약|뭐배웠|무엇배웠|배운것)/u.test(compact)
-    || /저번(?:수업|시간)?(?:내용|핵심|요약|뭐배웠|배운것)/u.test(compact)
-    || /(?:어제|지난번)?(?:결석|못왔|못나왔|빠졌|빠진).{0,15}(?:놓[친쳤]|빠진|요약|알려|배웠|복습|뭐했)/u.test(compact)
+    /(?:어제|지난번)?(?:결석|못왔|못나왔|빠졌|빠진).{0,15}(?:놓[친쳤]|빠진|요약|알려|배웠|복습|뭐했)/u.test(compact)
     || /(?:놓친|빠진)(?:수업|내용|차시|거)?.{0,8}(?:알려|요약|뭐|무엇)/u.test(compact)
   ) return 'summary';
   if (
@@ -955,6 +957,7 @@ function followUpIntent(text){
   return '';
 }
 function resetTopic(){
+  recalledLesson=null;
   previousFree='';
   retireQuiz();leaveMystery();mysteryCursor=0;resetQuestionDraft();
   lastTopic='';
@@ -1169,6 +1172,40 @@ function reflect(turn,studentTurn,solar,status){
   scrollChatToLatest();
 }
 
+// Use the same access as ‘놓친 수업’. No student text, archived lesson or
+// quiz is submitted to the current lesson's answer endpoint during recall.
+function prepareRecall(text,previous,force=false){
+  const intent=recallRequest(text,previous,followUpIntent(text))||(force?{kind:'last'}:null);
+  if(!intent)return null;
+  const token=linkedSessionToken;
+  const options={intent,previous,lessons,today:studentState.today,start:studentUnit().start};
+  return async signal=>{
+    const review=token?classReview(token,(url,init)=>fetch(url,{...init,signal})):null;
+    try{
+      const result=await recallReply({...options,review,signal});
+      if(token===linkedSessionToken&&!signal.aborted)return result;
+    }catch{/* Do not substitute current or demo material when a class lookup fails. */}
+    return {record:null,answer:'지난 수업 기록을 불러오지 못했어. 잠시 뒤 다시 물어봐 줘.'};
+  };
+}
+function showRecall({record,answer}){
+  const mode=record?'지난 수업':'수업 기록 확인';
+  setMode(mode);
+  reportDemoActivity(record?'search':'noSource');
+  const local=record?.source==='unit';
+  previousExplanation=local?{lessons:[record.index],answer:studentVoice(record.keySentence).slice(0,165),next:''}:null;
+  lastTopic=previousExplanation?.answer||'';
+  addMessage(answer,'bot',{mode,sproutMood:record?'happy':'comfort',...(local?{sourceIndex:record.index-1}:{})});
+  recalledLesson=record;
+  const items=[];
+  if(record?.activity)items.push({label:'그때 활동은?',question:'그때 활동은?'});
+  if(record&&(record.source!=='unit'||record.index>studentUnit().start))
+    items.push({label:'그 전 시간은?',question:'그 전 시간은?'});
+  if(!record)items.push({label:'지난 수업 다시 찾기',question:'지난 수업은?'});
+  setSuggestions([...items,{label:'오늘은 뭐 해?',intent:'goal'}]);
+  scrollChatToLatest();
+}
+
 async function onQuestion(question,buttonIntent='') {
   const trimmed = question.trim(); if (!trimmed) return;
   const support=supportSignal(trimmed);
@@ -1196,7 +1233,10 @@ async function onQuestion(question,buttonIntent='') {
     }catch{setLinkedStatus('수업 안전 확인 연결이 끊겼어요. 자료 근거가 있는 질문만 계속할 수 있어요.',true);return;}
   }
   if (containsUnsafeLessonInstruction(trimmed)) { markChatInteracted();addMessage('수업과 관련된 질문을 해 줘.', 'bot'); return; }
-  if(!coaching&&!mystery&&!buttonIntent&&
+  const localAction=!coaching&&(buttonIntent||classifyLocalIntent(trimmed));
+  const recall=!coaching&&(!buttonIntent||buttonIntent==='summary')&&
+    prepareRecall(trimmed,recalledLesson,buttonIntent==='summary'||(linkedSessionToken&&localAction==='summary'));
+  if(!coaching&&!recall&&!mystery&&!buttonIntent&&
      document.querySelector('#chatScreen.is-first-turn #suggestedQuestions [data-intent="mystery"]')){
     const card=studentMysteries()[0];
     const first=readGuess(card,trimmed);
@@ -1207,7 +1247,7 @@ async function onQuestion(question,buttonIntent='') {
   previousCoaching=Boolean(plan && !plan.local);
   if(coaching?.kind==='hurt')return showStudentSupport('safety');
   if(plan?.local){leaveMystery();previousExplanation=null;return showCoaching(coaching);}
-  const localIntent=!coaching && (buttonIntent||classifyLocalIntent(trimmed));
+  const localIntent=recall?'recall':localAction;
   if(localIntent)leaveMystery();
   if (localIntent === 'quiz') { startQuiz(trimmed); return; }
   if (localIntent === 'activity') { launchActivity(trimmed); return; }
@@ -1227,7 +1267,7 @@ async function onQuestion(question,buttonIntent='') {
   }
   if(!playing)leaveMystery();
   const followUp=playing||teaching?'':followUpIntent(trimmed);
-  const dialogue=coaching?null:teaching?{task:'teach',lesson:teaching.lesson,kind:teaching.card.kind}:playing?{task:'mystery',lesson:studentState.today,kind:playing.kind}:conversationTask(localIntent,trimmed);
+  const dialogue=coaching||recall?null:teaching?{task:'teach',lesson:teaching.lesson,kind:teaching.card.kind}:playing?{task:'mystery',lesson:studentState.today,kind:playing.kind}:conversationTask(localIntent,trimmed);
   questionInFlight = true;
   const controller=new AbortController();
   questionController=controller;
@@ -1242,11 +1282,15 @@ async function onQuestion(question,buttonIntent='') {
   typing.parentElement.classList.add('question-pending');
   try {
     const sent=chatState;
-    const data = await askMaterial(trimmed,followUp,controller.signal,coaching,dialogue,sent);
+    const data = recall?await recall(controller.signal):await askMaterial(trimmed,followUp,controller.signal,coaching,dialogue,sent);
     if(questionController!==controller || !typing.isConnected)return;
     typing.parentElement.remove();
     previousFree='';
     const contextChanged=sent.epoch!==chatState.epoch||sent.startedAt!==chatState.startedAt;
+    if(recall){
+      if(!contextChanged&&chatState.mode!=='pause')showRecall(data);
+      return;
+    }
     if(data.mode==='paused'){
       if(linkedSessionToken)pollLinkedLive();
       addMessage(studentVoice(data.answer),'bot');setSuggestions([{label:'퀴즈',intent:'quiz'}]);return;
@@ -1797,7 +1841,7 @@ function applyStudentChat(policy,startedAt,joined){
   const mode=policy?.mode||'open';
   chatState={mode,sharing:Boolean(joined&&policy?.sharing),epoch:policy?.epoch||0,startedAt:startedAt||null,joined:Boolean(joined)};
   if(before.startedAt!==chatState.startedAt||before.epoch!==chatState.epoch||mode!==before.mode){
-    previousFree='';previousExplanation=null;
+    previousFree='';previousExplanation=null;recalledLesson=null;
     if(before.startedAt!==chatState.startedAt)notebook.clear();
     else notebook.refresh();
     if(shareDialog.open)shareDialog.close('cancel');
