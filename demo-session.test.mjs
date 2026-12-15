@@ -184,3 +184,29 @@ test('다시 풀기는 기존 문제만 교체하며 중복 클릭과 종료된 
   state.retryQuiz(bubble,retry);
   assert.equal(drawn,1);
 });
+
+test('시연 안전 요청은 현재 가상 학생과 현재 시연에서만 확인하고 일반 도움과 구분한다',async()=>{
+  const {teacher,deliver,replies}=setup();
+  const notice={dataset:{},children:[],replaceChildren(){this.children=[];},append(node){this.children.push(node);}};
+  Object.assign(teacher,{
+    demoChat:{startedAt:123},demoPresentationClientFor:()=> 'a',newDemoSessionId:()=> 'request',
+    document:{getElementById:()=>notice,createElement:()=>({isConnected:true})}
+  });
+  const request={type:'demo-safety',clientId:'a',startedAt:123};
+  deliver({...request,clientId:'b'});
+  deliver({...request,startedAt:122});
+  assert.equal(replies.length,0);
+  deliver(request);
+  assert.equal(replies[0].type,'demo-safety-result');
+  assert.equal(replies[0].targetClientId,'a');
+  assert.equal(replies[0].safety.status,'requested');
+  deliver({type:'demo-help',clientId:'a',reason:'alone'});
+  assert.equal(teacher.demoLiveStudents[1].safety.status,'requested');
+  runInNewContext(extract('function demoLiveState(','function liveNudgePending(')+
+    extract('function renderSafetyRequests(','function renderClassroomList('),teacher);
+  teacher.renderSafetyRequests([{number:1}],true);
+  assert.match(notice.children[0].textContent,/시연/);
+  await notice.children[1].onclick();
+  assert.equal(replies.at(-1).targetClientId,'a');
+  assert.equal(replies.at(-1).safety.status,'seen');
+});

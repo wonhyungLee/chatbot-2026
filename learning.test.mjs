@@ -149,7 +149,7 @@ test('시간표 수업은 지정한 교과와 실제 차시 하나만 받아 관
   const observation=mock(plan).observation;
   assert.match(observation,/^수학 8차시 퀴즈/);
   const reply={observation,activity:'짝에게 분수의 덧셈을 설명해요.',prompt:'분모가 같으면 어떻게 더할까요?',check:'분수를 더하는 방법을 말하는지 봅니다.'};
-  assert.deepEqual(plan.read(JSON.stringify(reply)),reply);
+  assert.deepEqual(plan.read(JSON.stringify(reply)),{...reply,prompt:'분모가 같으면 어떻게 더할까?'});
   assert.equal(plan.read(JSON.stringify({...reply,observation:observation.replace('수학 8차시','과학 5차시')})),null);
   assert.ok(planLearning(bodyFor(9999),allowed));
   for(const wrong of [

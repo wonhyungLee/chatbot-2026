@@ -3,7 +3,7 @@
 const gardens = new WeakMap();
 let sequence = 0;
 const states = {
-  help: ['도움', '도움 요청', '#a32d4d','#ffe9ee'],
+  help: ['도움', '도움 요청', '#145565','#daf3f1'],
   supplement: ['보충', '보충 추천', '#8d4e0a','#fff0d3'],
   reviewed: ['확인', '보충 확인 완료', '#6040a1','#f0e8ff'],
   'first-correct': ['정답','첫 시도 정답', '#096342','#ddf7ea'],
@@ -33,20 +33,18 @@ const css=`
 .ch-canopy .ch-lane .ch-plant svg{position:relative;display:block;flex:none;height:var(--ch-size);width:var(--ch-size);pointer-events:none;overflow:visible}
 .ch-canopy .ch-act{transform-origin:36px 65px}
 .ch-canopy .ch-branch{transform-origin:36px 25px}
-.ch-canopy .ch-help{transform-origin:56px 24px}
 .ch-canopy .ch-spot{opacity:0}
 .ch-canopy .ch-plant:hover .ch-spot,.ch-canopy .ch-plant:focus-visible .ch-spot,.ch-canopy [aria-current=true] .ch-spot{opacity:1}
 @media(prefers-reduced-motion:no-preference){
  .ch-canopy .ch-branch{animation:ch-stir 5.2s ease-in-out var(--ch-lag) 2}
  .ch-canopy .ch-act{animation:ch-pop .58s cubic-bezier(.2,.7,.3,1.25) both}
- .ch-canopy .ch-help{animation:ch-lift 1.45s ease-in-out 3}
+ .ch-canopy .ch-plant:has(.ch-help) :is(.ch-act,.ch-branch){animation:none!important}
  .ch-canopy .ch-plant:is(:hover,:focus-visible) svg{transform:translateY(-2px) rotate(-3deg)}
  .ch-canopy .ch-plant svg,.ch-canopy .ch-spot{transition:transform .23s ease, opacity .2s ease}
  .ch-canopy .ch-plant[aria-current=true] .ch-act{animation:ch-greet .52s ease-in-out}
  .ch-canopy .ch-glide{animation:ch-glide 7s ease-in-out 2}
  @keyframes ch-stir{0%,65%,100%{transform:rotate(0)}76%{transform:rotate(9deg)}90%{transform:rotate(-6deg)}}
  @keyframes ch-pop{0%{transform:scale(.82,.78);opacity:.55}65%{transform:scale(.98,1.04)}100%{transform:none;opacity:1}}
- @keyframes ch-lift{0%,100%{transform:none}40%{transform:translateY(-3px) rotate(7deg)}}
  @keyframes ch-greet{0%,100%{transform:none}25%{transform:scale(1.08,.9)}60%{transform:translateY(-4px) rotate(5deg)}}
  @keyframes ch-glide{0%,100%{transform:translate(0)}50%{transform:translate(15px,-4px)}}
 }
@@ -80,7 +78,7 @@ function portrait(id,n,state){
     ? '<path d="M23 41q4-8 8 0m10 0q4-8 8 0" stroke="#224836" stroke-width="3" fill="none"/>'
     : [27,45].map(x=>`<ellipse cx="${x}" cy="40" rx="2.8" ry="3.8" fill="#173e36"/><circle cx="${x-.7}" cy="38.7" r="1.05" fill="white"/>`).join('');
   const emblem=help
-    ? '<g class="ch-help"><path d="M53 22l-5 5 1-8a10 10 0 1 1 4 3" fill="#d83965" stroke="white" stroke-width="1.5"/><path d="M56 8v6m0 3.5v.1" stroke="white" stroke-width="3"/></g>'
+    ? '<g class="ch-help"><path d="M53 22l-5 5 1-8a10 10 0 1 1 4 3" fill="#247a80" stroke="white" stroke-width="1.5"/><path d="M56 17q-8-5-5-8 2-2 5 0 3-2 5 0 3 3-5 8" fill="white"/></g>'
     : state==='supplement'
     ? '<g transform="translate(54 12)" stroke="white" stroke-width="1.4"><circle r="8.5" fill="#ffb337"/><path d="M-3-2q.2-4 4-3q5 2 0 5l-1 1.5M0 4v.1" fill="none" stroke="#704000" stroke-width="2"/></g>'
     : checked
@@ -95,7 +93,7 @@ function portrait(id,n,state){
     '<path d="M17 50q9 11 32 7l3 3q-23 6-36-7Z"/><rect x="42" y="52" width="12" height="10" rx="3"/>',
     '<path d="M19 52q15 6 34 0q-2 7-17 9q-12-1-17-9Z"/><circle cx="36" cy="59" r="3" fill="#fffad9"/>'
   ][variant];
-  const mouth=help?'<ellipse cx="36" cy="47" rx="2.5" ry="3" fill="#385441"/>':
+  const mouth=
     '<path d="M32 46q4 5 8 0" stroke="#245140" fill="none" stroke-width="2"/>';
   return `<svg aria-hidden="true" focusable="false" viewBox="0 0 72 72" stroke-linejoin="round" stroke-linecap="round">
     <ellipse cx="36" cy="65" rx="25" ry="4" fill="#2b7049" opacity=".22"/>

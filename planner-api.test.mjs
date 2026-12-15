@@ -112,6 +112,23 @@ test('차시만 먼저 저장하고 시간표에 옮기며 겹치는 일괄 변�
   assert.deepEqual((await list()).plans,[]);
 });
 
+test('실시간 수업을 시작하지 않아도 개인 링크가 오늘 차시와 같은 자리의 교안 변경을 감지한다',async t=>{
+  const {teacher,student}=await setup(t);
+  const poll=()=>student('live',{action:'poll'});
+  assert.deepEqual(await poll(),{active:false,lesson:3,materialsAppliedAt:null});
+  await teacher('today',{method:'PATCH',body:{today:4}});
+  assert.deepEqual(await poll(),{active:false,lesson:4,materialsAppliedAt:null});
+  assert.equal((await student('session')).quizLesson,3);
+  const lessons=structuredClone(DEFAULT_LESSONS);
+  lessons[3]={...lesson,standalone:true};
+  const {at}=await teacher('materials',{method:'POST',body:{lessons}});
+  assert.deepEqual(await poll(),{active:false,lesson:4,materialsAppliedAt:at});
+  const current=await student('session');
+  assert.equal(current.today,4);
+  assert.equal(current.quizLesson,4);
+  assert.equal(current.lessons[3].title,lesson.title);
+});
+
 test('선택한 교과 8차시만 시작하고 퀴즈·재시작·수업 당시의 교안을 각각 보존한다',async t=>{
   const {teacher,student,list,save,start,end,remove,reload}=await setup(t);
   const later={...lesson,sequence:9,period:4,title:'다음 수업의 비공개 제목',keySentence:'다음 수업의 비공개 본문'};
@@ -130,6 +147,12 @@ test('선택한 교과 8차시만 시작하고 퀴즈·재시작·수업 당시�
   assert.equal(session.quizLesson,session.today);
   assert.equal(session.lessons[session.today-1].standalone,true);
   assert.equal(session.lessons[session.today-1].title,lesson.title);
+  assert.equal(session.lessons[session.today-1].plan.sequence,8);
+  const roster=await teacher('roster?lesson='+session.quizLesson);
+  assert.equal(roster.today,session.today);
+  assert.equal(roster.quizLesson,session.quizLesson);
+  assert.equal(roster.materials[roster.today-1].title,lesson.title);
+  assert.equal(roster.materials[roster.today-1].plan.sequence,8);
   assert.equal(session.quiz.question,lesson.assessment.question);
   assert.equal(session.materialsAppliedAt,current.materialsAppliedAt);
   assert.doesNotMatch(JSON.stringify(session),/비공개|네 칸 중 세 칸을 칠했어요|"answer":/);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {studentVoice} from './student-voice.js';
 import {sequenceLabel} from './plan-material.js';
 import {DEFAULT_LESSONS,isCustomLesson,quizLessonFor} from './default-lessons.js';
 import {hasFoodWeb} from './mystery.js';
@@ -26,7 +27,7 @@ function setup(){
       focus(){ctx.focus=selector;},querySelector:find
     };
   }
-  for(const id of ['startCatchup','openCatchup','reviewInvite']){
+  for(const id of ['startCatchup','openCatchup','reviewInvite','startNotebook','openNotebook']){
     find('#'+id).hidden=new RegExp('id="'+id+'"[^>]* hidden').test(html);
   }
   find('#reviewReturn').content={firstElementChild:{cloneNode:()=>find('panel')}};
@@ -37,7 +38,7 @@ function setup(){
       return find(selector);
     }},
     studentState:{today:3},lessons:structuredClone(DEFAULT_LESSONS),isCustomLesson,hasFoodWeb,
-    linkedSessionInfo:null,quizLessonFor,sequenceLabel,
+    linkedSessionInfo:null,quizLessonFor,sequenceLabel,studentVoice,
     isDemoStudentWindow:false,linkedSessionToken:null,reviewProgress:new Map(),
     chatState:{mode:'open'},chatOpen:false,chatInput:find('#studentQuestion'),questionInFlight:false,
     enterChat(){ctx.chatOpen=true;events.push('chat');},reportDemoActivity:step=>events.push(step),
@@ -58,8 +59,10 @@ test('개인 링크 확인 전에는 두 복습 입구를 막고 확인 후에�
     find(id).click();
     assert.equal(ctx.review,undefined);
   }
+  assert.ok(find('#startNotebook').hidden&&find('#openNotebook').hidden);
   ctx.linkedSessionToken='student';
   ctx.setReviewAvailable(true);
+  assert.ok(!find('#startNotebook').hidden&&!find('#openNotebook').hidden);
   find('#openCatchup').click();
   assert.equal(ctx.review.token,'student');
   assert.equal(ctx.review.progress,ctx.reviewProgress);
@@ -94,9 +97,10 @@ test('복습 후 오늘의 교안에서 첫 활동을 가져오고 과학 예시
     assert.equal(find('#suggestedQuestions').children[0],find('panel'));
     assert.match(find('.return-done').textContent,/주장과 근거/);
     assert.equal(find('h2').textContent,ctx.lessons[2].title);
-    assert.equal(find('.return-task').textContent,ctx.lessons[2].firstActivity);
+    assert.equal(find('.return-task').textContent,studentVoice(ctx.lessons[2].firstActivity));
+    assert.doesNotMatch(find('.return-task').textContent,/요[.?!]/);
     assert.equal(find('.return-activity').dataset.intent,intent);
-    assert.equal(find('[data-intent="quiz"]').textContent,intent==='activity'?'2차시 퀴즈':'7차시 퀴즈');
+    assert.equal(find('[data-intent="quiz"]').textContent,intent==='activity'?'2차시 복습 퀴즈':'7차시 퀴즈');
   }
 });
 

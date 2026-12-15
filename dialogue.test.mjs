@@ -240,3 +240,69 @@ test('교과가 바뀌면 제목과 자료 속 식으로 현재 차시를 찾아
   assert.equal(missing.mode,'no-evidence');
   assert.equal(prompts.length,2);
 });
+
+test('개구리가 사라진다는 가정을 짧은 왜와 다음 발문까지 유지한다',async t=>{
+  const {ask,prompts}=tutor(t);
+  let previous;
+  const follow=async question=>{
+    const result=await ask(question,null,{previous},{followUp:question.includes('왜')?'why':''});
+    assert.equal(result.mode,'자료 검색',question);
+    assert.equal(result.continued,Boolean(previous),question);
+    assert.ok(result.sources.some(source=>source.sentence.includes('개구리 → 뱀')));
+    assert.doesNotMatch(result.answer,/요[.!?]|습니다|반드시|멸종/);
+    previous={answer:result.answer,lessons:[...new Set(result.sources.map(s=>s.lessonIndex))],next:result.nextQuestion};
+    return result;
+  };
+  const first=await follow('그럼 개구리가 다 사라지면 어떻게 돼');
+  assert.match(first.answer,/메뚜기와 애벌레.*뱀.*먹이/);
+  const why=await follow('왜');
+  assert.match(why.answer,/메뚜기와 애벌레.*뱀이 개구리를 먹거든/);
+  const deeper=await follow('왜?');
+  assert.notEqual(deeper.answer,why.answer);
+  assert.match(deeper.answer,/화살표/);
+  const clarify=await follow('그럼 왜 그러는데?');
+  assert.match(clarify.answer,/메뚜기 쪽.*뱀 쪽/);
+  const other=await follow(clarify.nextQuestion);
+  assert.match(other.answer,/메뚜기와 애벌레/);
+  assert.match((await follow('왜 그래?')).answer,/몇 마리/);
+  assert.match((await follow('그럼 뱀은?')).answer,/뱀은 먹이 하나/);
+  assert.equal(prompts.length,0);
+});
+
+test('새 주제로 바꾸면 앞선 가정을 끌어오지 않고 교재에 없는 연결을 지어내지 않는다',async t=>{
+  const {ask,data}=tutor(t);
+  const first=await ask('개구리가 사라지면 어떻게 돼?',null);
+  const previous={answer:first.answer,lessons:[3]};
+  const other=await ask('일회용품을 줄이는 방법을 알려 줘',say('일회용품을 줄여 봐.'),{previous});
+  assert.doesNotMatch(other.answer,/개구리/u);
+  assert.equal(data().previousAnswer,undefined);
+  const edited=lessons.map(l=>({...l,examples:'연못에 개구리가 있어요.',keySentence:'연못에는 물이 있어요.',activity:'연못을 살펴봐요.'}));
+  const changed=await ask('개구리가 사라지면 어떻게 돼?',say('','',[]),{},{lessons:edited});
+  assert.doesNotMatch(changed.answer,/메뚜기|애벌레|뱀/u);
+});
+
+test('직전 발문에 짧게 답해도 해당 맥락에서 이어 가고 교사 원문과 모델 답변 말투를 분리한다',async t=>{
+  const {ask,prompts,data}=tutor(t);
+  const previous={answer:'풀에서 출발한 화살표는 어디로 갈까?',lessons:[2]};
+  const result=await ask('메뚜기',say('풀은 메뚜기의 먹이예요.','개구리는 무엇을 먹나요?'),{previous});
+  assert.equal(result.continued,true);
+  assert.equal(data().previousAnswer,previous.answer);
+  assert.match(prompts.at(-1).messages[0].content,/학생의 대답/);
+  assert.equal(result.answer,'풀은 메뚜기의 먹이야.');
+  assert.equal(result.nextQuestion,'개구리는 무엇을 먹니?');
+  const offline=await ask('지난 시간에 뭐 배웠어?',new Response('{}',{status:503}),{lesson:2,task:'summary'});
+  assert.match(offline.sources[0].sentence,/향해요/);
+  assert.match(offline.answer,/향해\./);
+});
+
+test('짧은 되물음에 AI 근거가 없어도 알려 준 문장을 되풀이하지 않고 같은 차시 예시를 보여 준다',async t=>{
+  const {ask}=tutor(t);
+  const first=await ask('지난 수업을 알려 줘',new Response('{}',{status:503}),{lesson:2,task:'summary'});
+  const previous={answer:first.answer,lessons:[2]};
+  const next=await ask('더 쉽게 알려 줘',say('','',[]),{previous},{followUp:'simplify'});
+  assert.equal(next.mode,'자료 검색');
+  assert.equal(next.continued,true);
+  assert.notEqual(first.answer,next.answer);
+  assert.match(next.answer,/풀 → 메뚜기/);
+  assert.ok(next.sources.every(s=>s.lessonIndex===2));
+});

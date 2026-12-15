@@ -1,3 +1,5 @@
+import {studentVoice} from './student-voice.js';
+
 // Practice is separate from the current lesson. No student identifiers, live
 // answers or marks are stored here. Only the calling screen knows the session.
 let active;
@@ -223,11 +225,11 @@ export function openCatchup({list,read,answer,onReturn,demo=false,progress=new M
   function showQuiz(lesson){
     const ticket=++version;
     const quiz=lesson.quiz;
-    const heading=node('h3',quiz.question,'heading');
+    const heading=node('h3',studentVoice(quiz.question),'heading');
     const options=node('div',null,'options');
     const feedback=node('div',null,'feedback');
     feedback.setAttribute('role','status');
-    const intro=node('p','복습 퀴즈 · 점수에 들어가지 않아요.','meta');
+    const intro=node('p','복습 퀴즈 · 점수에 들어가지 않아.','meta');
     body.replaceChildren(intro,heading,options,feedback);
     body.scrollTop=0;
     focus(heading);
@@ -258,7 +260,7 @@ export function openCatchup({list,read,answer,onReturn,demo=false,progress=new M
         const explanation=solved?result.explanation:(result.hint||quiz.hint);
         feedback.className='cu-feedback '+(solved?'cu-success':'cu-hint');
         feedback.replaceChildren(node('strong',message));
-        if(explanation)feedback.append(node('p',explanation));
+        if(explanation)feedback.append(node('p',studentVoice(explanation)));
         if(solved){
           completed={title:lesson.title,subject:lesson.subject};
           choices.forEach(c=>{c.disabled=true;});

@@ -43,9 +43,11 @@ test('수업 선택을 취소하면 대화, 메모와 기존 수업이 그대로
   const initial={...studentState};
   find('#openLessonDialog').click();
   assert.equal(find('#applyLessonChange').disabled,true);
+  assert.match(find('#lessonDialogNote').textContent,/3차시 복습 퀴즈/);
   find('#todayLesson').value='1';
   find('#todayLesson').change();
   assert.equal(find('#lastLesson').value,'0');
+  assert.match(find('#lessonDialogNote').textContent,/1차시 퀴즈/);
   assert.equal(find('#applyLessonChange').disabled,false);
   find('#lessonDialog').close();
   assert.deepEqual(studentState,initial);

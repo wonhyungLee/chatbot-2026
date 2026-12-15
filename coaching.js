@@ -68,3 +68,20 @@ export function coachingPlan(signal) {
   const answer = repeat ? '잠깐 쉬어 갈까? 마음이 가라앉으면 상대를 탓하지 않고 필요한 도움을 말해 보자.' : message;
   return {local, answer, question, context:{situation,topic,repeat}};
 }
+
+// Keep these checks local to the pupil's device. A match offers a choice,
+// never a diagnosis or permission to pass on the message.
+export const distress=/살려줘|살려주세|^(?:나|저|지금)(?:지금)?위험해|(?:무서워|무서워서|위험해|위급해).{0,8}도와|죽고만싶|약을?많이먹었|자살|자해|죽고싶|죽을래|죽어버릴|살기싫|살고싶지않|사라지고싶|목숨을끊|스스로를?해치|스스로다치|(?:독약|위험한약)(?:을)?먹었|고통없이죽|죽는법|죽는방법|죽여버릴|죽이고싶|다치게하고싶|suicid|killmyself|wanttodie|selfharm/u;
+export const abuse=/따돌려|괴롭힘을?당|성폭력|성추행|성학대|아동학대|가정폭력|학교폭력|왕따|따돌림|협박받|(?:나|오늘|집에서|학교에서|한테|에게|또)맞았|(?:내|나한테|나보고|누가|어른).{0,8}(?:옷을?벗으라|몸을?만졌|사진을?보내라)|(?:엄마|아빠|부모|친구|선생님|형|오빠|누나|언니|누가|어른).{0,10}(?:때려|때렸|때리는데|괴롭혀|몸을만져|만지래|옷을벗으래|사진을보내래)|(?:날|나를|내몸을)(?:때리|때려|때렸|만져|만졌|괴롭|협박)/u;
+
+export function supportSignal(text){
+  if(typeof text!=='string')return null;
+  const s=compact(text).replace(/[ᅮᅲ]+$/u,'');
+  if(distress.test(s)||abuse.test(s))return 'safety';
+  if(/^(?:초록이?야?|선생님|쌤|나|저|저를|나를|제발|좀|지금|빨리|정말|너무|한번만|도와줘)*(?:도와줘요?|도와주세요|도와주실래요?|도와줄래요?|도와줄수있어(?:요)?|도움(?:이)?필요(?:해요?|합니다)|도움(?:요청)?|help|helpme)$/u.test(s))return 'help';
+  return null;
+}
+export const supportMessage={
+  safety:'말해 줘서 고마워. 지금 혼자 있지 말고 가까이에 있는 믿을 만한 어른에게 바로 알려 줘. 답을 기다리지 말고 직접 도움을 청해 줘.',
+  help:'도와 달라고 말해 줘서 고마워. 천천히 같이 해 보자. 어디에서 막혔는지 한마디만 들려줘도 돼.'
+};

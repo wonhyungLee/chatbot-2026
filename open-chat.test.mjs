@@ -104,3 +104,15 @@ test('reject unsafe, fabricated source, truncated and unverified replies',async 
     assert.deepEqual(result.sources,[]);
   }
 });
+
+test('자유 대화는 직전 답 한 개로 까닭을 이어 주고 초록이의 말만 반말로 정리한다',async t=>{
+  const previous='해가 지면 하늘이 어두워져.';
+  t.mock.method(globalThis,'fetch',async(_,init)=>{
+    const {messages}=JSON.parse(init.body);
+    assert.match(messages[0].content,/다정한 반말/);
+    assert.deepEqual(JSON.parse(messages[1].content),{question:'왜?',previousAnswer:previous});
+    return solar('햇빛이 직접 닿지 않기 때문이에요. “어두워요!”라고 말할 수 있어요.');
+  });
+  const result=await openChat({...options,question:'왜?',previous});
+  assert.equal(result.answer,'햇빛이 직접 닿지 않기 때문이야. “어두워요!”라고 말할 수 있어.');
+});

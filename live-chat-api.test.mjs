@@ -275,3 +275,49 @@ test('같은 학교 네트워크의 학생들이 다른 학생의 질문 한도�
   await send(token,429);
   assert.equal((await send(other,200)).mode,'자료 검색');
 });
+
+test('학생의 명시적 안전 요청만 해당 수업 교사에게 보이고 도움·채팅과 독립적으로 확인한다',async t=>{
+  const {teacher,student,share,ask,first,solar,startedAt,token,other}=await setup(t);
+  await student('safety',{startedAt},409);
+  await student('join',{share:false});
+  await share(true);
+  process.env.UPSTAGE_API_KEY='mock-only';
+  const roster=async()=> (await teacher('roster?lesson=2')).students[0].live;
+  for(const question of ['도와줘','살려 줘','친구가 나를 때려','죽고 싶어 010-1234-5678']){
+    const result=await ask(question);
+    assert.equal(result.shareable,false);
+    assert.doesNotMatch(result.answer,/010|퀴즈|틀렸|거친 말/);
+  }
+  assert.equal(solar.mock.callCount(),0);
+  assert.deepEqual((await first()).turns,[]);
+  assert.equal((await roster()).safety,null);
+  await share(false);
+  await student('safety',{startedAt,question:'원문'},400);
+  await student('safety',{startedAt:startedAt-1},409);
+  await student('help',{reason:'teacher'});
+  const sent=await student('safety',{startedAt});
+  assert.deepEqual(Object.keys(sent.safety).sort(),['id','status']);
+  assert.equal(sent.safety.status,'requested');
+  assert.deepEqual((await student('safety',{startedAt})).safety,sent.safety);
+  assert.deepEqual((await roster()).safety,sent.safety);
+  assert.equal((await roster()).help,'requested');
+  assert.equal((await roster()).shared,false);
+  await student('help',{reason:'alone'});
+  assert.deepEqual((await student('poll')).safety,sent.safety);
+  assert.equal((await student('poll',{token:other})).safety,null);
+  const path='live/students/1/safety-seen';
+  const id=sent.safety.id;
+  await teacher(path,{id},403,token);
+  await teacher(path,{id:'stale'},409);
+  await teacher(path,{id});
+  assert.equal((await student('poll')).safety.status,'seen');
+  const next=await student('safety',{startedAt});
+  assert.notEqual(next.safety.id,id);
+  await teacher(path,{id},409);
+  assert.equal((await roster()).safety.status,'requested');
+  await student('leave');
+  assert.deepEqual((await roster()).safety,next.safety);
+  await teacher('live/end',{});
+  assert.equal((await student('safety',{startedAt})).active,false);
+  assert.equal((await roster()).safety,undefined);
+});

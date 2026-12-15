@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { DEFAULT_LESSONS, quizLessonFor, isCustomLesson } from './default-lessons.js';
 import { lessonMysteries, hasFoodWeb } from './mystery.js';
 import { sourceDraft } from './lesson-draft.js';
+import { sequenceLabel } from './plan-material.js';
 import { cleanLessons } from './server.mjs';
 
 const app=readFileSync(new URL('./app.js',import.meta.url),'utf8');
@@ -27,7 +28,7 @@ const food=/먹이|메뚜기|생물|생태계|개구리/u;
 
 function student(today=3){
   const ctx={lessons:structuredClone(DEFAULT_LESSONS),studentState:{today,last:0},linkedSessionInfo:null,
-    DEFAULT_LESSONS,quizLessonFor,isCustomLesson,lessonMysteries,hasFoodWeb,sourceDraft,
+    DEFAULT_LESSONS,quizLessonFor,isCustomLesson,sequenceLabel,lessonMysteries,hasFoodWeb,sourceDraft,
     isDemoStudentWindow:true,summaryCursor:null,quizLessonIndex:null,previousExplanation:null};
   runInNewContext(
     block('function currentGaps()', 'function persistSession(')+
@@ -98,6 +99,8 @@ test('교사가 같은 차시의 내용을 교체하면 이전 대화와 미응�
   runInNewContext(block('function updateLessonLabels()', 'const garden=')+
     block("let visibleLessonContent=", 'function reportDemoActivity('),ctx);
   ctx.renderStudent();
+  assert.equal(labels['#chatLessonNumber'].textContent,'과학 3차시');
+  assert.equal(ctx.studentQuizLabel(ctx.chooseQuizLesson()),'2차시 복습 퀴즈');
   ctx.quizLessonIndex=1;
   ctx.renderStudent();
   assert.equal(clears,0);
@@ -110,6 +113,13 @@ test('교사가 같은 차시의 내용을 교체하면 이전 대화와 미응�
   assert.equal(labels['#startLessonLabel'].textContent,fraction.title);
   assert.doesNotMatch(labels['#askSolarExample'].title,food);
   assert.equal(labels['#chatLessonTitle'].textContent,fraction.title);
+  assert.equal(labels['#chatLessonNumber'].textContent,'수학 3차시');
+  assert.equal(ctx.studentQuizLabel(ctx.chooseQuizLesson()),'3차시 퀴즈');
+  ctx.lessons[4]={...fraction,plan:{sequence:8}};
+  ctx.studentState.today=5;
+  ctx.renderStudent();
+  assert.equal(labels['#startScreen .start-speech'].textContent,'오늘 수업 · 수학 8차시');
+  assert.equal(ctx.studentQuizLabel(ctx.chooseQuizLesson()),'8차시 퀴즈');
 });
 
 test('개인 링크의 퀴즈 제출은 열었을 때의 버전을 전송하고 바뀐 자료에는 응답을 표시하지 않는다',async()=>{

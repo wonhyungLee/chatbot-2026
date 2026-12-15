@@ -75,3 +75,25 @@
   #chatMessages .clue-hunt .hunt-line{font-size:16px;line-height:1.6}
   .clue-hunt button{font-size:15px;padding-inline:10px}
 }
+
+/* Help and safety are deliberate requests, separate from teacher reminders. */
+#chatMessages .student-support{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+.student-support p{margin:10px 0 0;color:#285844;font-size:15px;line-height:1.5}
+#chatMessages .student-support button,#safetyRequests button{
+  border:0;border-radius:13px;min-height:44px;padding:8px 13px;margin-top:8px;
+  background:#126249;color:#fff;font:inherit;font-size:15px;font-weight:700;white-space:normal
+}
+#chatMessages .student-support button[hidden],#safetyRequests[hidden]{display:none!important}
+#safetyRequests:not([hidden]){
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0;padding:8px 12px;
+  background:#fff5db;color:#663b0e;border:2px solid #ba8136;border-radius:15px;
+  font-size:15px;line-height:1.45;word-break:keep-all;max-height:28dvh;overflow:auto;flex:none
+}
+#safetyRequests button{background:#764610;margin:0}
+.cm-dialog #safetyRequests:not([hidden]){margin-inline:var(--cm-pad)}
+#teacherPanel .safety-state{color:#74400d;font-weight:750}
+#classStudentDialog .detail-help{color:#17574d;background:#e4f7ef;border-color:#aad6ca}
+#classStudentDialog .detail-help button{background:#11624d}
+#teacherPanel #toggleHelpQuick.needs-care,#chatMessages .nudge-reaction-row .bud-art,
+#chatMessages .nudge-reaction-row .bud-art *,#chatMessages .student-support{animation:none!important}
+#studentHelpPanel .student-help-choices:not(.hidden){display:flex;flex-wrap:wrap;gap:5px}

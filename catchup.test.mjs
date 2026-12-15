@@ -92,10 +92,10 @@ test('핵심과 퀴즈를 차례로 보고 힌트 후 다시 답해 오늘 수�
   const [first,second]=dialog.choices();
   await Promise.all([first.onclick(),second.onclick()]);
   assert.equal(first.disabled,true);
-  assert.match(dialog.textContent,/분모를 봐요/);
+  assert.match(dialog.textContent,/분모를 봐\./);
   await second.onclick();
   assert.ok(dialog.choices().every(c=>c.disabled));
-  assert.match(dialog.textContent,/분자 1과 2/);
+  assert.match(dialog.textContent,/분자 1과 2를 더해\./);
   assert.deepEqual(answers,[['m',0],['m',1]]);
   dialog.by('home').onclick();
   assert.deepEqual(returns,[[{title:math.title,subject:math.subject}]]);

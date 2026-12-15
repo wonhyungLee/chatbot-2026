@@ -8,10 +8,11 @@ import { DEFAULT_LESSONS, quizLessonFor } from './default-lessons.js';
 import { gardenTasks, gardenDay, profileState, growProfile, dressProfile } from './garden-profile.js';
 import { quizSummary } from './lesson-store.js';
 import { planLearning } from './learning.mjs';
-import { planDialogue, solarDialogueRequest, readDialogue } from './dialogue.mjs';
+import { planDialogue, solarDialogueRequest, readDialogue, lessonFallback } from './dialogue.mjs';
+import {studentVoice} from './student-voice.js';
 import { safeFoodReply } from './lesson-safety.mjs';
 import { sourceDraft, quotedQuiz, lessonSequence, lessonSource } from './lesson-draft.js';
-import { coachingSignal, coachingPlan, withoutSelfLabel } from './coaching.js';
+import { coachingSignal, coachingPlan, withoutSelfLabel, supportSignal, supportMessage } from './coaching.js';
 import http from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFile, mkdir, writeFile, rename, chmod } from 'node:fs/promises';
@@ -57,7 +58,7 @@ const localState = { liveSessions: new Map(), studentPractices: new Map() };
 export const classContext = new AsyncLocalStorage();
 const state = () => classContext.getStore() || localState;
 const clientIp = req => req.clientIp || req.socket.remoteAddress || 'unknown';
-const PUBLIC_FILES = new Set(['catchup.js','catchup.css','word-hunt.js','walkthrough.js','walkthrough.css','index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-planner.js','planner-data.js','plan-material.js','plan-rules.js','plan-suggestions.js','plan-editor.js','plan-editor.css','planner.css','chat-policy.js','chat-monitor.js','chat-monitor.css','student-chat.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
+const PUBLIC_FILES = new Set(['notebook.js','notebook.css','student-voice.js','catchup.js','catchup.css','word-hunt.js','walkthrough.js','walkthrough.css','index.html','styles.css','app.js','default-lessons.js','lesson-journal.js','journal.css','lesson-planner.js','planner-data.js','plan-material.js','plan-rules.js','plan-suggestions.js','plan-editor.js','plan-editor.css','planner.css','chat-policy.js','chat-monitor.js','chat-monitor.css','student-chat.css','lesson-store.js','green-charts.js','lesson-draft.js','coaching.js','service-worker.js',
   'garden.js','garden-profile.js','studio.css','woodland.css','insights.js','sprout-art.js','sprout-art.css','forest.svg','classroom.js','mystery.js','mystery-art.js','canopy.js']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
@@ -396,11 +397,11 @@ async function replaceMaterials(record,materials,archive){
   record.materialsAppliedAt=new Date(Math.max(Date.now(),last+1)).toISOString();
 }
 
-function publicStudent(student,lessonNumber,live){const history=mainQuizHistory(student.attempts);const attempts=history.filter(item=>item.lesson===lessonNumber);const latest=attempts.at(-1)||null;const liveInfo=live?.participants?.[String(student.number)];let liveStatus={joined:false,state:'not-joined',shared:false,nudge:'none',help:null,helpReason:null,awayCount:0,guardCounts:{injection:0,offTopic:0}};if(liveInfo){const fresh=Date.now()-liveInfo.lastSeenAt<45_000;const hiddenLong=liveInfo.visibility==='hidden'&&liveInfo.hiddenSinceAt&&Date.now()-liveInfo.hiddenSinceAt>=15_000;liveStatus={joined:Boolean(liveInfo.joined),state:!liveInfo.shared?'private':!fresh?'unknown':hiddenLong?'away':liveInfo.visibility==='hidden'?'checking':'viewing',shared:liveInfo.shared,nudge:liveInfo.nudge?.ackedAt?'acknowledged':liveInfo.nudge?.deliveredAt?'delivered':liveInfo.nudge?.sentAt?'sent':'none',help:liveInfo.help?.status||null,helpReason:liveInfo.help?.reason||null,awayCount:liveInfo.shared?liveInfo.awayCount:0,guardCounts:liveInfo.shared?liveInfo.guardCounts:{injection:0,offTopic:0}};}// Only the authenticated teacher roster receives review flags for the history.
+function publicStudent(student,lessonNumber,live){const history=mainQuizHistory(student.attempts);const attempts=history.filter(item=>item.lesson===lessonNumber);const latest=attempts.at(-1)||null;const liveInfo=live?.participants?.[String(student.number)];let liveStatus={joined:false,state:'not-joined',shared:false,nudge:'none',help:null,helpReason:null,awayCount:0,guardCounts:{injection:0,offTopic:0}};if(liveInfo){const fresh=Date.now()-liveInfo.lastSeenAt<45_000;const hiddenLong=liveInfo.visibility==='hidden'&&liveInfo.hiddenSinceAt&&Date.now()-liveInfo.hiddenSinceAt>=15_000;liveStatus={joined:Boolean(liveInfo.joined),state:!liveInfo.shared?'private':!fresh?'unknown':hiddenLong?'away':liveInfo.visibility==='hidden'?'checking':'viewing',shared:liveInfo.shared,nudge:liveInfo.nudge?.ackedAt?'acknowledged':liveInfo.nudge?.deliveredAt?'delivered':liveInfo.nudge?.sentAt?'sent':'none',safety:liveInfo.safety??null,help:liveInfo.help?.status||null,helpReason:liveInfo.help?.reason||null,awayCount:liveInfo.shared?liveInfo.awayCount:0,guardCounts:liveInfo.shared?liveInfo.guardCounts:{injection:0,offTopic:0}};}// Only the authenticated teacher roster receives review flags for the history.
   const reviewedLessons=[1,2,3,4,5].filter(n=>student.followupByLesson?.[n]);
   return {number:student.number,reviewedLessons,followup:reviewedLessons.includes(lessonNumber),attemptCount:attempts.length,status:statusFor(attempts),latest:latest?{choiceIndex:latest.choiceIndex,correct:latest.correct,at:latest.at}:null,history:history.map(item=>({lesson:item.lesson,choiceIndex:item.choiceIndex,correct:item.correct,at:item.at})),live:liveStatus};}
 function liveSessionFor(classId){const {liveSessions}=state();const live=liveSessions.get(classId);if(live&&Date.now()>=live.expiresAt){liveSessions.delete(classId);return null;}return live||null;}
-function liveStatusFor(record,live){if(!live)return {active:false};const participants=record.students.map(student=>{const state=live.participants[String(student.number)];if(!state)return {number:student.number,state:'not-joined',shared:false,nudge:'none',help:null,helpReason:null,awayCount:0,guardCounts:{injection:0,offTopic:0}};const fresh=Date.now()-state.lastSeenAt<45_000;const hiddenLong=state.visibility==='hidden'&&state.hiddenSinceAt&&Date.now()-state.hiddenSinceAt>=15_000;const displayState=!state.shared?'private':!fresh?'unknown':hiddenLong?'away':state.visibility==='hidden'?'checking':'viewing';return {number:student.number,state:displayState,shared:state.shared,nudge:state.nudge?.ackedAt?'acknowledged':state.nudge?.deliveredAt?'delivered':state.nudge?.sentAt?'sent':'none',help:state.help?.status||null,helpReason:state.help?.reason||null,awayCount:state.shared?state.awayCount:0,guardCounts:state.shared?state.guardCounts:{injection:0,offTopic:0}};});return {active:true,lesson:live.lesson,startedAt:live.startedAt,expiresAt:live.expiresAt,participants};}
+function liveStatusFor(record,live){if(!live)return {active:false};const participants=record.students.map(student=>{const state=live.participants[String(student.number)];if(!state)return {number:student.number,state:'not-joined',shared:false,nudge:'none',help:null,helpReason:null,awayCount:0,guardCounts:{injection:0,offTopic:0}};const fresh=Date.now()-state.lastSeenAt<45_000;const hiddenLong=state.visibility==='hidden'&&state.hiddenSinceAt&&Date.now()-state.hiddenSinceAt>=15_000;const displayState=!state.shared?'private':!fresh?'unknown':hiddenLong?'away':state.visibility==='hidden'?'checking':'viewing';return {number:student.number,state:displayState,shared:state.shared,nudge:state.nudge?.ackedAt?'acknowledged':state.nudge?.deliveredAt?'delivered':state.nudge?.sentAt?'sent':'none',safety:state.safety??null,help:state.help?.status||null,helpReason:state.help?.reason||null,awayCount:state.shared?state.awayCount:0,guardCounts:state.shared?state.guardCounts:{injection:0,offTopic:0}};});return {active:true,lesson:live.lesson,startedAt:live.startedAt,expiresAt:live.expiresAt,participants};}
 const PRACTICE_FALLBACKS={
   1:{analogy:'연못을 작은 동네라고 떠올려 봐요. 그곳에는 살아 있는 친구와 살아 있지 않은 환경이 함께 있어요.',question:'물고기가 사는 어항에서 생물이 살아가는 데 영향을 주지만 살아 있지 않은 것은 무엇일까요?',options:['물','물고기','수초'],answer:0},
   2:{analogy:'화살표는 간식이 출발해 먹는 친구에게 도착하는 길이라고 생각해 봐요.',question:'잎을 먹은 애벌레가 새에게 먹혔어요. 화살표는 어디를 향할까요?',options:['잎에서 애벌레를 지나 새 쪽','새에서 애벌레 쪽','잎에서 흙 쪽'],answer:0},
@@ -631,6 +632,17 @@ async function classApi(req,res,url){
     }
     if(req.method==='POST'&&subpath==='live/end'){liveSessions.delete(classId);return json(res,200,{active:false});}
     if(req.method==='GET'&&subpath==='live')return json(res,200,liveStatusFor(record,liveSessionFor(classId)));
+    const safetySeen=subpath.match(/^live\/students\/(\d+)\/safety-seen$/);
+    if(req.method==='POST'&&safetySeen){
+      let body;
+      try{body=await readJsonBody(req,256);}catch{return json(res,400,{error:'요청을 확인해 주세요.'});}
+      const live=liveSessionFor(classId);
+      const signal=live?.participants[String(Number(safetySeen[1]))]?.safety;
+      if(!signal||signal.id!==body?.id||signal.status!=='requested')
+        return json(res,409,{error:'요청이 바뀌었어요. 목록에서 다시 확인해 주세요.'});
+      signal.status='seen';
+      return json(res,200,{seen:true});
+    }
     const helpCompleteMatch=subpath.match(/^live\/students\/(\d+)\/help-complete$/);
     if(req.method==='POST'&&helpCompleteMatch){const live=liveSessionFor(classId);const state=live?.participants[String(Number(helpCompleteMatch[1]))];if(!state?.help||state.help.status!=='requested')return json(res,409,{error:'진행 중인 도움 요청이 없어요.'});state.help={...state.help,status:'completed',completedAt:Date.now()};return json(res,200,{completed:true});}
     const nudgeMatchMain=subpath.match(/^live\/students\/(\d+)\/nudge$/);
@@ -690,7 +702,9 @@ async function classApi(req,res,url){
     if(!limited(student.tokenHash,'live-link',60))return json(res,429,{error:'잠시 후 수업 상태를 다시 확인해 주세요.'});
     let live=liveSessionFor(record.classId);
     if(!live&&body.action==='chat-share')return json(res,409,{error:'수업이 끝났어요.'});
-    if(!live)return json(res,200,{active:false});
+    if(!live)return json(res,200,body.action==='poll'
+      ?{active:false,lesson:student.assignedToday,materialsAppliedAt:record.materialsAppliedAt??null}
+      :{active:false});
     const key=String(student.number);let state=live.participants[key];
     if(body.action==='chat-share'){
       if(!state?.joined||body.startedAt!==live.startedAt)return json(res,409,{error:'현재 수업에 참여해 주세요.'});
@@ -700,10 +714,20 @@ async function classApi(req,res,url){
     if(body.action==='poll'){
       if(state?.joined&&state.shared){const visibility=body.visibility==='visible'?'visible':'hidden';const now=Date.now();if(visibility==='hidden'&&state.visibility!=='hidden')state.hiddenSinceAt=now;if(visibility==='visible'&&state.visibility==='hidden'){if(state.hiddenSinceAt&&now-state.hiddenSinceAt>=15_000)state.awayCount=Math.min(99,state.awayCount+1);state.hiddenSinceAt=0;}state.visibility=visibility;state.lastSeenAt=now;}
       if(state?.nudge&&!state.nudge.deliveredAt)state.nudge.deliveredAt=Date.now();
-      return json(res,200,{active:true,lesson:live.lesson,startedAt:live.startedAt,expiresAt:live.expiresAt,materialsAppliedAt:record.materialsAppliedAt??null,chat:studentChat(live,student.number),joined:Boolean(state?.joined),shared:Boolean(state?.shared),help:state?.help?{status:state.help.status,reason:state.help.reason}:null,nudge:state?.nudge&&!state.nudge.ackedAt?{id:state.nudge.id,message:state.nudge.message}:null});
+      return json(res,200,{active:true,lesson:live.lesson,startedAt:live.startedAt,expiresAt:live.expiresAt,materialsAppliedAt:record.materialsAppliedAt??null,chat:studentChat(live,student.number),joined:Boolean(state?.joined),shared:Boolean(state?.shared),safety:state?.safety??null,help:state?.help?{status:state.help.status,reason:state.help.reason}:null,nudge:state?.nudge&&!state.nudge.ackedAt?{id:state.nudge.id,message:state.nudge.message}:null});
     }
     if(body.action==='join'){
       const share=Boolean(body.share);state=live.participants[key]||{joined:true,shared:share,visibility:'visible',lastSeenAt:Date.now(),hiddenSinceAt:0,awayCount:0,guardCounts:{injection:0,offTopic:0},nudge:null};state.joined=true;state.shared=share;state.visibility='visible';state.hiddenSinceAt=0;state.lastSeenAt=Date.now();live.participants[key]=state;return json(res,200,{active:true,startedAt:live.startedAt,chat:studentChat(live,student.number),joined:true,shared:state.shared,lesson:live.lesson});
+    }
+    if(body.action==='safety'){
+      // Explicit choice only. Never accept a description, diagnosis or a client-supplied student id.
+      if(Object.keys(body).some(key=>!['action','startedAt','token'].includes(key)))
+        return json(res,400,{error:'요청 형식을 확인해 줘.'});
+      if(!state?.joined||body.startedAt!==live.startedAt)
+        return json(res,409,{error:'현재 수업에 참여한 뒤 다시 요청해 줘.'});
+      if(state.safety?.status!=='requested')
+        state.safety={status:'requested',id:randomBytes(12).toString('hex')};
+      return json(res,200,{active:true,safety:state.safety});
     }
     if(body.action==='help'){
       if(!state?.joined)return json(res,409,{error:'수업에 참여한 뒤 도움을 요청할 수 있어요.'});
@@ -1038,6 +1062,8 @@ async function answer(req, res) {
     });
   }
   const question=typeof payload?.question==='string'?payload.question.trim():'';
+  const support=question.length<=MAX_QUESTION&&supportSignal(question);
+  if(support)return json(res,200,{mode:'redirect',shareable:false,answer:supportMessage[support],sources:[]});
   const guard=question.length<=MAX_QUESTION&&guardCategory(question);
   if(linked&&guard&&(guard==='injection'||policy.mode==='lesson'))await countLiveGuard(token,guard);
   const startedAt=live?.startedAt;
@@ -1118,12 +1144,11 @@ async function answerContent(payload,res,open){
   if (dialogue ? !turn : !aboutClass) return json(res, 200, { mode: 'redirect', answer: '오늘 수업이나 자료 속 개념을 물어봐 줘!', sources: [] });
   if (!sources.length) return json(res, 200, { mode: 'no-evidence', answer: '그 부분은 수업 자료에서 확인하기 어려워. 선생님께 함께 물어볼까? 자료에 나온 예를 골라도 좋아.', sources: [] });
 
-  const fallback = turn?.task==='mystery'
-    ? (turn.guess.found?turn.card.why:turn.card.hint)
-    : sourceOnlyReply(sources);
+  if(turn?.local)return json(res,200,{mode:'자료 검색',...turn.local,continued:Boolean(turn.previousAnswer)});
+  const fallback = turn?lessonFallback(turn):sourceOnlyReply(sources);
   const apiKey = process.env.UPSTAGE_API_KEY;
   if (!apiKey) return json(res, 200, { mode: '자료 검색', reason: 'not-configured', answer: fallback, sources });
-  if (solarInFlight >= MAX_SOLAR_IN_FLIGHT) return json(res, 200, { mode: '자료 검색', reason: 'concurrency-limit', answer: `${fallback}\n\nSolar 요청이 잠시 많아 자료 검색으로 안내했어요.`, sources });
+  if (solarInFlight >= MAX_SOLAR_IN_FLIGHT) return json(res, 200, { mode: '자료 검색', reason: 'concurrency-limit', answer:fallback, sources });
   const evidence = sources.map(source=>({lesson:source.lessonIndex,quotedText:source.sentence}));
   // A diagram is rendered from both cited edges. Let Solar explain why the two paths meet.
   const arrangingWeb = /가리키|가리켜|어떻게\s*잇|그리[는면]|두\s*줄|두\s*사슬|카드.{0,12}(?:한\s*장|잇|이어|연결|놓)/u.test(question);
@@ -1161,15 +1186,17 @@ async function answerContent(payload,res,open){
       return json(res,200,{mode:'자료 검색',reason:'truncated',answer:fallback,sources});
     if (turn) {
       const result=readDialogue(generated,turn,question,safeDialogueText,usefulLessonReply,lessons);
+      if(result?.missing&&turn.clarify&&turn.previousAnswer&&!turn.outsideChain)
+        return json(res,200,{mode:'자료 검색',answer:fallback,sources,continued:true});
       if(result?.missing)return json(res,200,{mode:'no-evidence',answer:'그건 교재만으로 알기 어려워. 배운 예를 바탕으로 다시 생각해 볼까?',sources:[]});
       if(!result)return json(res,200,{mode:'자료 검색',reason:'grounding-check',answer:fallback,sources,drawWeb});
       return json(res,200,{mode:'Solar 답변',model:MODEL,answer:result.text,sources:result.sources,
         nextQuestion:result.nextQuestion,continued:Boolean(turn.previousAnswer),drawWeb});
     }
     if (!usefulLessonReply(text, sources, lessons)) return json(res, 200, { mode: '자료 검색', reason: 'grounding-check', answer: `${fallback}\n\n생성 답변에 인용 자료 밖의 표현이 있어 원문으로 안내했어요.`, sources });
-    return json(res, 200, { mode: 'Solar 답변', model: MODEL, answer: text, sources });
+    return json(res, 200, { mode: 'Solar 답변', model: MODEL, answer: studentVoice(text), sources });
   } catch {
-    return json(res, 200, { mode: '자료 검색', reason: 'solar-error', answer: `${fallback}\n\nSolar 연결이 되지 않아 자료 원문으로 안내했어요.`, sources });
+    return json(res, 200, { mode: '자료 검색', reason: 'solar-error', answer: turn?fallback:`${fallback}\n\nSolar 연결이 되지 않아 자료 원문으로 안내했어요.`, sources });
   } finally { clearTimeout(timeout); solarInFlight = Math.max(0, solarInFlight - 1); }
 }
 

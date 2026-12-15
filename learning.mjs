@@ -1,4 +1,5 @@
 import {subjects} from './lesson-store.js';
+import {studentVoice} from './student-voice.js';
 import { safeFoodReply, unsupportedFoodQuestion } from './lesson-safety.mjs';
 
 const limits={title:60,keySentence:260,examples:350,goal:160,activity:150,firstActivity:90};
@@ -133,7 +134,7 @@ export function planLearning(body,allowed){
     anchor.id===selected?'선택한 차시의 관찰 근거를 토대로 제안한다.':
       '선택한 차시는 아직 응답 전이다. 앞 차시의 관찰 근거를 선택한 차시의 첫 활동에 연결하고, 미응시를 오답으로 보지 않는다.',
     strategy(mode,anchor),
-    'activity는 교사가 바로 할 수 있는 활동을 교재의 핵심 낱말을 넣어 존댓말 두 문장 이내로, prompt는 아이에게 할 짧은 질문 하나로, check는 관찰 가능한 행동 기준 한 문장으로 쓴다.',
+    'activity는 교사가 바로 할 수 있는 활동을 교재의 핵심 낱말을 넣어 존댓말 두 문장 이내로, prompt는 그 활동을 해 본 아이가 구체적인 단서를 들어 까닭을 설명하도록 다정한 반말 질문 하나로, check는 관찰 가능한 행동 기준 한 문장으로 쓴다.',
     '차시 번호와 카드 장수는 쓰지 않는다. 주어를 생략해 자연스럽게 쓰고, prompt는 따옴표 없이 물음표 한 개로 끝낸다.',
     '선택한 사실의 차시와 selected의 교재만 쓴다. 한국어로 각 항목은 90자 이내로 쓴다.',
     ...(/먹이|먹히는/.test(JSON.stringify(lessons))?['그림 카드는 교재의 이름 그대로 쓰고, 먹이 관계는 교재에서 바로 이어진 두 생물만 먹히는 쪽에서 먹는 쪽으로 잇는다.']:[])
@@ -166,6 +167,7 @@ export function planLearning(body,allowed){
       out[key]=text;
     }
     if(!/^[^?]+(?:\?|까요|나요|을까|볼까|할까|니|래요?)$/u.test(out.prompt))return null;
+    out.prompt=studentVoice(out.prompt);
     const action=(out.activity+out.prompt+out.check).replace(/\s/gu,'');
     const terms=(evidence.match(/[가-힣]{2,}/gu)||[]).map(w=>w.replace(/(?:은|는|을|를|이|가|과|와|의|에서|으로|에게|도)$/u,''));
     if(!terms.some(w=>w.length>=2&&action.includes(w)))return null;
